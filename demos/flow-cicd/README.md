@@ -23,6 +23,6 @@ flowchart LR
 
 The sample uses text to speech to keep the first release independent of queue IDs and uploaded audio. See the [setup guide](docs/setup.md) for adding tenant-specific resources. Run `node demos/flow-cicd/scripts/flow.mjs check` from the repository root to check the JSON locally. Use a current Node.js LTS release.
 
-Add managed definitions as `*.flow.json` under [`flows/`](flows/). Keep a stable, unique Webex flow name in each file. The workflow resolves that name independently in each tenant. The manual test flows under `dev-draft/` use their own workflow.
+Add managed definitions as `*.flow.json` under [`flows/`](flows/). Keep a stable, unique Webex flow name in each file. The workflow resolves that name independently in each tenant. The manual DEV workflow can also select `dbokatov_cidc` or `dbokatov_cicd2` from this directory.
 
 The sample requires Flow Orchestration API access in both tenants. Confirm the Play Message input schema and TTS settings in each tenant before your live demo. See the [Webex Flow Orchestration guide](https://developer.webex.com/webex-contact-center/docs/api/guides/flow-orchestration) and the [published Webex Contact Center API specification](https://github.com/webex/webex-openapi-specs/blob/main/public-spec/webex-contact-center.json).

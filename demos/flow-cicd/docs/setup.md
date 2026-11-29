@@ -41,12 +41,14 @@ The script sends the same JSON to each org. Validate the Play Message input with
 3. Check the Actions run summary for the exact set of flows. DEV first validates the whole set. It then updates or imports each flow, verifies its draft, publishes with `Dev`, and confirms the published version. A DEV failure blocks PROD.
 4. When promotion is enabled, GitHub confirms that `prod` has a required reviewer. Review the release plan and the DEV result, then approve the PROD job. The job uses the same list and commit, validates it against PROD, and publishes with `Live`.
 
+Each release includes the Git commit message for the flow change in Webex **Version history → Publish note**. The plan shows that message before deployment. If Git cannot find a non-merge commit for the file in the release range, the workflow uses the release commit message.
+
 Tenant writes happen one flow at a time. If a job fails mid-release, inspect which versions were already published before retrying. A retry targets the same planned flows and can create another version of a flow already published by that release.
 
 ## Publish a test flow from GitHub
 
 1. Open **Actions → Import test flow into Webex CC DEV → Run workflow** and select `main`.
-2. Under **DEV test flow to import or publish**, select `dbokatov_cicd2` to try the [second test flow](../dev-draft/flows/dbokatov_cicd2.flow.json), or leave `dbokatov_cidc` selected to use the original.
+2. Under **DEV test flow to import or publish**, select `dbokatov_cicd2` to try the [second test flow](../flows/dbokatov_cicd2.flow.json), or leave `dbokatov_cidc` selected to use the original.
 3. Select **Publish to DEV with the Dev label** and run the workflow. This option is off by default. The job uses the `dev` environment and requires `WXCC_DEPLOY_ENABLED=true`.
 4. Look for `Verified dbokatov_cicd2 published with the Dev label` when you select the second flow. The job confirms the greeting in the version that holds the `Dev` label. If a version already has that label, the job checks it without publishing a new one.
 5. Map a dedicated DEV test number to the selected flow with the **Dev** label in Control Hub. Call the number and confirm the greeting plays before the call disconnects. [Set up a voice channel](https://help.webex.com/en-us/article/2dputx)
