@@ -27,6 +27,116 @@ Add managed definitions as `*.flow.json` under [`flows/`](flows/). Keep a stable
 
 The sample requires Flow Orchestration API access in both tenants. Confirm the Play Message input schema and TTS settings in each tenant before your live demo. See the [Webex Flow Orchestration guide](https://developer.webex.com/webex-contact-center/docs/api/guides/flow-orchestration) and the [published Webex Contact Center API specification](https://github.com/webex/webex-openapi-specs/blob/main/public-spec/webex-contact-center.json).
 
+## Author a flow in a third tenant and release it through Git
+
+Build and test in an **authoring tenant**, then have GitHub Actions deploy the reviewed definition to **DEV** and **PROD**. The authoring tenant needs its own test number and read access to the Flow API for export. Set up the two release environments in your own repository using the [CI/CD setup guide](docs/setup.md).
+
+### 1. Build and test in the authoring tenant
+
+1. In the authoring tenant's Control Hub, go to **Contact Center → Customer Experience → Flows**. Create a flow in Flow Designer. For an existing Git-managed flow, start with the current definition from `main`. Load that FlowV2 definition using the Flow Orchestration API if you need to seed the authoring tenant.
+2. Make your changes. Turn on **Validation**, fix any errors, and publish with the **Test** label. Keep the same Webex flow name when updating an existing flow. The release workflow uses that name to find the corresponding flow in each tenant.
+3. Under **Customer Experience → Channels**, map a dedicated inbound number in the authoring tenant to the flow and the **Test** label. Call the number and verify the path you changed. Record the tested version number from Flow Designer's **Version history** for the pull request. [Build and publish a flow](https://help.webex.com/en-us/article/nhovcy4) · [Set up an inbound voice channel](https://help.webex.com/en-us/article/2dputx)
+
+### 2. Export the tested version as FlowV2 JSON
+
+Use the FlowV2 API to export the specific version you tested. Its API version ID is different from the version number shown in Flow Designer. The **Test** label in the flow list metadata gives you the version ID. Control Hub also offers JSON export. Check its format before using it with this workflow, which expects FlowV2 `nodes` and `edges`. [Flow Designer export](https://help.webex.com/en-us/article/nhovcy4) · [Flow API specification](https://github.com/webex/webex-openapi-specs/blob/main/public-spec/webex-contact-center.json)
+
+From a Bash shell, set the values below for your **authoring tenant**. `AUTHOR_API_ROOT` follows the same rules as `WXCC_API_ROOT` in the [tenant setup](docs/setup.md#2-connect-the-webex-tenants). Use an authoring tenant token with `cjp:config_read` and the required Webex permissions. These commands use `curl` and `jq`.
+
+```bash
+AUTHOR_API_ROOT='https://YOUR-AUTHORING-FLOW-API-ROOT'
+AUTHOR_ORG_ID='YOUR-AUTHORING-ORG-UUID'
+FLOW_NAME='CiscoLive_OrderStatus_Demo'
+PROJECT_URL="${AUTHOR_API_ROOT%/}/${AUTHOR_ORG_ID}/project/5e5c9ad6d61f870d6d778c1b"
+
+read -rs -p 'Authoring tenant access token: ' AUTHOR_ACCESS_TOKEN
+printf '\n'
+webex_get() {
+  printf 'Authorization: Bearer %s\n' "$AUTHOR_ACCESS_TOKEN" |
+    curl --fail --silent --show-error --header @- "$@"
+}
+
+webex_get --get "$PROJECT_URL/flows" \
+  --data-urlencode "partialNameSearch=$FLOW_NAME" \
+  --data-urlencode 'flowType=FLOW' \
+  --data-urlencode 'includePagination=true' \
+  --data-urlencode 'size=50' |
+  jq -e --arg name "$FLOW_NAME" '
+    (if type == "array" then . else .data end)[]
+    | select(.name == $name) | .id as $flow
+    | .tags[]? | select(.id == "Test" and .flowVersionId != null)
+    | {flow_id: $flow, version_id: .flowVersionId}'
+```
+
+Copy `flow_id` and `version_id` from the output. If there is no result, check the exact flow name and that the tested version still has the **Test** label. Export immediately after testing or use the version ID you recorded at the time of the test.
+
+```bash
+FLOW_ID='FLOW_ID_FROM_THE_LIST'
+VERSION_ID='TEST_VERSION_ID_FROM_THE_LIST'
+FLOW_EXPORT=$(mktemp)
+webex_get "$PROJECT_URL/v2/flows/$FLOW_ID:export?version=$VERSION_ID" --output "$FLOW_EXPORT"
+unset AUTHOR_ACCESS_TOKEN
+```
+
+### 3. Resolve tenant-specific resources
+
+Inspect the export for queues, audio files, schedules, connectors, subflows, and entry points. The sample workflow resolves the **flow's own name** in each tenant. For its activities, it sends the committed JSON as-is. A reference that works in the authoring tenant can point to a resource that does not exist in DEV or PROD.
+
+| If the flow uses… | How to handle it |
+| --- | --- |
+| Text to speech and other portable settings | Use the same definition when the activity and settings are available in each tenant. The sample greeting flow is a good first release. |
+| An activity that supports an externally configurable variable | Bind the activity to that variable, then set the correct value on the channel in each tenant under **Override flow settings**. For example, use `supportQueue` in the flow and select each tenant's support queue on its channel. Any default in the JSON must also pass validation in the target tenant. [Flow overrides](https://help.webex.com/en-us/article/nhovcy4) · [Channel settings](https://help.webex.com/en-us/article/ewuay1) |
+| An activity that requires a concrete resource ID | Provision the resource in each tenant. Use a stable logical key such as `supportQueue` in your deployment configuration and map it to the exact resource in DEV and PROD. Extend `scripts/flow.mjs` in your copy to resolve the selected activity fields **before** Webex validation, import, or save. Validate each resolved value in the target tenant and stop on missing or ambiguous mappings. This sample does not include that resolver. [Activity input choices](https://developer.webex.com/webex-contact-center/docs/flow-orchestration) |
+
+Review the intended bindings in the PR. For example, `supportQueue` can point to the `Author Support`, `DEV Support`, and `PROD Support` queues, each with its own ID. Store any deployment mapping outside `flows/` and keep tokens, connector credentials, and customer data outside the flow JSON and public repository. The automatic release selects changed flow files. If only a deployment mapping changes in your implementation, run `deploy-dev` or `promote` manually for that flow. For a first run with the supplied workflow, choose a portable flow or an override supported by the activity and verified in the target tenant.
+
+### 4. Commit the export and create a pull request
+
+In a clone of **your own** GitHub repository, create a branch from `main`. Use the existing filename when updating a flow. The example uses `order-status.flow.json`. Strip server-managed metadata from the export and keep the activity configuration and graph. Review the differences before pushing.
+
+```bash
+git switch main &&
+git pull --ff-only origin main &&
+git switch -c flow/update-order-status
+
+FLOW_FILE=demos/flow-cicd/flows/order-status.flow.json
+jq -e '
+  if .flowType == "FLOW" and (.nodes | type == "array") and (.edges | type == "array")
+  then del(.id, .orgId, .projectId, .version, .status,
+           .createdBy, .createdDate, .lastModifiedBy, .lastModifiedDate)
+  else error("Expected a FlowV2 FLOW export") end
+' "$FLOW_EXPORT" > "$FLOW_EXPORT.normalized" &&
+  cp "$FLOW_EXPORT.normalized" "$FLOW_FILE" &&
+  node demos/flow-cicd/scripts/flow.mjs check
+```
+
+After the local check passes, stage the export and review the diff.
+
+```bash
+git add -- "$FLOW_FILE"
+git diff --cached -- "$FLOW_FILE"
+```
+
+When the diff shows the intended change, commit and push the branch.
+
+```bash
+git commit -m 'Update the order status greeting' &&
+git push -u origin flow/update-order-status
+```
+
+1. On GitHub, open **your repository → Pull requests → New pull request**. You can also use **Compare & pull request** after pushing.
+2. Set **base** to `main` in the repository where you want the deployment to run. Set **compare** to `flow/update-order-status`. If you are using a fork, check the **base repository** as well as the branch.
+3. Give the PR a title and describe what changed, which authoring version you called, what you heard, and any DEV or PROD resource bindings required. Open **Files changed** to verify the flow diff, then click **Create pull request**. The workflow uses the flow's Git commit message as the Webex **Publish note**.
+4. Wait for **Check the flow JSON** and open its run summary. It lists the exact new or changed flows. Ask a reviewer to check the diff and test evidence before merging. [Create a pull request in GitHub](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request)
+
+VS Code is optional. You can create the topic branch on GitHub, use **Add file → Upload files** in the `flows/` directory for a new export or **Edit** on an existing file, commit to the topic branch, and open the PR using the same **base** and **compare** settings.
+
+### 5. Deploy to DEV, then approve PROD
+
+1. Merge the PR into `main`. With `WXCC_DEPLOY_ENABLED=true`, the release workflow validates and publishes only the selected flow files to DEV with the **Dev** label. Open the Actions summary to confirm the flow names and published versions. Call the dedicated DEV number mapped to the flow and **Dev** label. Check the greeting or the changed path and verify **Version history → Publish note**.
+2. When the `prod` environment has its own credentials, required reviewers, and `WXCC_PROMOTE_ENABLED=true`, GitHub queues PROD after DEV succeeds. In **Actions → the release run → Review deployments**, review the exact commit and flow list, then approve `prod` after the DEV test passes.
+3. Confirm the same listed flows are published in PROD with **Live**. Call the number mapped to the **Live** label and verify the expected behavior. Configure or verify the entry point mapping in each tenant before using that number. [Release setup](docs/setup.md#release-new-or-changed-flows) · [Review a GitHub deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+
 ## Use a Webex OAuth 2.0 Integration with GitHub Actions
 
 The sample workflow accepts a Webex access token in `WXCC_ACCESS_TOKEN`. Use the steps below in **your own repository** to have each deployment job obtain that token automatically. A Webex CC admin authorizes the integration in a browser during setup. GitHub Actions then uses the refresh token on subsequent runs.
