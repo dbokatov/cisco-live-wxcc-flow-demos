@@ -1,52 +1,40 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createPlan, flowName, recordPlan, requireValue, selectedFlows } from './catalog.mjs';
 
 const projectId = '5e5c9ad6d61f870d6d778c1b';
-const flowFile = new URL('../flows/order-status.flow.json', import.meta.url);
+const objectId = /^[0-9a-f]{24}$/i;
 
-function requireValue(condition, message) {
-  if (!condition) throw new Error(message);
+function edgeParts(edge) {
+  const port = edge.condition ?? edge.from_port;
+  return [edge.from ?? edge.from_node, edge.to ?? edge.to_node,
+    port === 'done' ? 'out' : port === 'defaultBranch' ? 'default' : port];
 }
 
 function checkFlow(flow) {
-  // This check covers the three activities in the demo. Webex validates the full contract.
-  requireValue(flow.name === 'CiscoLive_OrderStatus_Demo', 'Keep the demo flow name stable.');
-  requireValue(flow.flowType === 'FLOW' && flow.contactType === 'telephony', 'Use a telephony flow.');
-  requireValue(Array.isArray(flow.nodes) && flow.nodes.length === 3, 'Expected three demo activities.');
-  requireValue(Array.isArray(flow.edges) && flow.edges.length === 2, 'Expected two demo connections.');
-
-  const expectedNodes = [
-    ['NewContact', 'start', 'start'],
-    ['WelcomeMessage', 'action', 'play-message'],
-    ['DisconnectContact', 'end', 'disconnect-contact'],
-  ];
-  for (const [name, type, activity] of expectedNodes) {
-    const node = flow.nodes.find((item) => item.name === name);
-    requireValue(node?.activityType === type && node.properties?.activityName === activity,
-      `Expected ${name} to use ${activity}.`);
+  requireValue(flow.flowType === 'FLOW', 'Use a FlowV2 document with flowType FLOW.');
+  requireValue(Array.isArray(flow.nodes) && Array.isArray(flow.edges), 'Expected FlowV2 nodes and edges.');
+  requireValue(flow.nodes.filter((node) => node.activityType === 'start').length === 1, 'Expected one start activity.');
+  const nodes = new Map();
+  for (const node of flow.nodes) {
+    requireValue(typeof node.name === 'string' && node.name.trim() && !nodes.has(node.name),
+      'Every activity needs a unique name.');
+    nodes.set(node.name, node);
   }
-  for (const [from, to, port] of [
-    ['NewContact', 'WelcomeMessage', 'out'],
-    ['WelcomeMessage', 'DisconnectContact', 'default'],
-  ]) {
-    const edge = flow.edges.find((item) => item.from === from && item.to === to);
-    requireValue(edge?.condition === port, `${from} → ${to} must use the '${port}' output.`);
+  for (const edge of flow.edges) {
+    const [from, to, port] = edgeParts(edge);
+    requireValue(nodes.has(from) && nodes.has(to) && typeof port === 'string' && port,
+      'Every connection needs two activities in the flow and an output condition.');
+    const activity = nodes.get(from);
+    if ((activity.properties?.activityName ?? activity.activityName) === 'play-message') {
+      requireValue(['default', 'error'].includes(port), `${from} → ${to} must use the default or error output.`);
+    }
   }
-  for (const items of [flow.nodes, flow.edges]) {
-    const ids = items.map((item) => item.id);
-    requireValue(ids.every((id) => typeof id === 'string' && id.trim()) && new Set(ids).size === ids.length,
-      'Activities and connections must have unique IDs within their list.');
-  }
-  const prompt = readPrompt(flow);
-  requireValue(typeof prompt === 'string' && prompt.trim(), 'WelcomeMessage requires prompt.text.');
-}
-
-function readPrompt(flow) {
-  return flow.nodes?.find((node) => node.name === 'WelcomeMessage')?.properties?.prompt?.text;
 }
 
 function settings() {
-  const { WXCC_API_ROOT, WXCC_ORG_ID, WXCC_FLOW_ID, WXCC_ACCESS_TOKEN, WXCC_LABEL, DEV_TENANT_HASH } = process.env;
+  const { WXCC_API_ROOT, WXCC_ORG_ID, WXCC_ACCESS_TOKEN, WXCC_LABEL, DEV_TENANT_HASH } = process.env;
   requireValue(WXCC_API_ROOT && WXCC_ORG_ID && WXCC_ACCESS_TOKEN,
     'Configure WXCC_API_ROOT, WXCC_ORG_ID, and WXCC_ACCESS_TOKEN for the GitHub environment.');
   const root = new URL(WXCC_API_ROOT);
@@ -54,21 +42,25 @@ function settings() {
     'WXCC_API_ROOT must be an HTTPS API root without credentials, query, or fragment.');
   requireValue(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(WXCC_ORG_ID),
     'WXCC_ORG_ID must be the Webex organization UUID.');
-  requireValue(!WXCC_FLOW_ID || /^[0-9a-f]{24}$/i.test(WXCC_FLOW_ID),
-    'WXCC_FLOW_ID must be the Webex flow ID from that tenant.');
   const orgId = WXCC_ORG_ID.toLowerCase();
   const tenantHash = createHash('sha256').update(orgId).digest('hex');
-  if (WXCC_LABEL === 'Live' && process.env.GITHUB_ACTIONS === 'true') {
+  if (WXCC_LABEL === 'Live') {
     requireValue(/^[0-9a-f]{64}$/.test(DEV_TENANT_HASH ?? '') && DEV_TENANT_HASH !== tenantHash,
       'PROD must use a different Webex organization from the successful DEV deployment.');
   }
   return {
     projectUrl: `${root.href.replace(/\/+$/, '')}/${orgId}/project/${projectId}`,
     token: WXCC_ACCESS_TOKEN,
-    flowId: WXCC_FLOW_ID,
     label: WXCC_LABEL,
     tenantHash,
   };
+}
+
+class WebexHttpError extends Error {
+  constructor(step, status, trackingId) {
+    super(`${step} returned HTTP ${status}. Tracking ID ${trackingId}.`);
+    this.status = status;
+  }
 }
 
 async function request(config, step, method, path, body) {
@@ -88,87 +80,171 @@ async function request(config, step, method, path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error(`${step} did not return a response. Check the gateway and verify tenant state before retrying. Tracking ID ${trackingId}.`);
+    throw new Error(`${step} did not return a response. Check tenant state before retrying. Tracking ID ${trackingId}.`);
   }
-  const detail = `${step} returned HTTP ${response.status}. Tracking ID ${trackingId}.`;
-  requireValue(response.ok, detail);
+  if (!response.ok) throw new WebexHttpError(step, response.status, trackingId);
   const raw = await response.text();
+  if (!raw || raw === 'OK') return undefined;
   try {
-    return raw ? JSON.parse(raw) : undefined;
+    return JSON.parse(raw);
   } catch {
-    throw new Error(`${detail} Expected JSON from Webex.`);
+    throw new Error(`${step} returned an unexpected response. Tracking ID ${trackingId}.`);
   }
 }
 
-function verifyPrompt(stored, expected, step) {
-  requireValue(stored?.name === expected.name && readPrompt(stored) === readPrompt(expected),
-    `${step} did not return the expected flow name and welcome prompt. Check the draft in Flow Designer.`);
+async function findFlow(config, name) {
+  for (let page = 0; ; page += 1) {
+    const query = new URLSearchParams({
+      flowType: 'FLOW', partialNameSearch: name, includePagination: 'true', page: String(page), size: '50',
+    });
+    const result = await request(config, 'Find flow by name', 'GET', `/flows?${query}`);
+    const items = Array.isArray(result) ? result : result?.data;
+    requireValue(Array.isArray(items), 'Webex returned an unexpected flow list response.');
+    const match = items.find((entry) => entry.name === name);
+    if (match) return match;
+    const totalPages = result?.totalPages ?? result?.pagination?.totalPages;
+    if (Number.isInteger(totalPages) ? page + 1 >= totalPages : items.length < 50) return undefined;
+  }
 }
 
-async function deploy(config, flow) {
-  requireValue(['Dev', 'Live'].includes(config.label), 'Set WXCC_LABEL to Dev or Live.');
-  let flowId = config.flowId;
-  let locked = false;
+function labelVersion(metadata, label) {
+  if (!Array.isArray(metadata?.tags)) return undefined;
+  return metadata.tags.find((tag) => tag?.id === label && objectId.test(tag.flowVersionId ?? ''));
+}
+
+function readPrompt(node) {
+  const inputs = node?.inputs ?? node?.properties;
+  const tts = inputs?.promptsTts ?? node?.properties?.promptsTts;
+  if (Array.isArray(tts)) return tts.length === 1 && tts[0]?.type === 'tts' ? tts[0].value : undefined;
+  return inputs?.prompt?.text ?? node?.properties?.prompt?.text;
+}
+
+function verifyStoredFlow(stored, expected, step) {
+  requireValue(flowName(stored) === expected.name, `${step} did not confirm the flow name.`);
+  requireValue(Array.isArray(stored.nodes) && Array.isArray(stored.edges), `${step} did not return a flow graph.`);
+  const nodes = new Map(stored.nodes.map((node) => [node.name, node]));
+  requireValue(stored.nodes.length === expected.nodes.length && expected.nodes.every((node) => nodes.has(node.name)),
+    `${step} did not confirm the expected activities.`);
+  const connections = (edges) => edges.map((edge) => JSON.stringify(edgeParts(edge))).sort().join('\n');
+  requireValue(connections(stored.edges) === connections(expected.edges), `${step} did not confirm the expected connections.`);
+  for (const node of expected.nodes) {
+    const prompt = readPrompt(node);
+    if (typeof prompt === 'string') {
+      requireValue(readPrompt(nodes.get(node.name)) === prompt, `${step} did not confirm the prompt for ${node.name}.`);
+    }
+  }
+}
+
+async function validateSource(config, flow) {
+  const result = await request(config, 'Validate flow', 'POST', '/v2/flows:validate', flow);
+  if (result?.valid !== true) {
+    const detail = result?.errors?.[0]?.message;
+    throw new Error(typeof detail === 'string' ? detail.replace(/[\r\n]/g, ' ').slice(0, 240) : 'Flow validation failed.');
+  }
+  console.log(`Webex validation passed for ${flow.name}.`);
+}
+
+async function findOrImport(config, flow) {
+  const current = await findFlow(config, flow.name);
+  if (current) return { metadata: current, created: false };
   try {
-    if (!flowId) {
-      const result = await request(config, 'Import draft', 'POST', '/v2/flows:import?overwrite=false&flowType=FLOW', flow);
-      flowId = result?.flow?.id;
-      requireValue(/^[0-9a-f]{24}$/i.test(flowId ?? ''), 'Import did not return a valid flow ID. Check Control Hub before retrying.');
-      console.log(`Created demo flow ${flowId}. Save this ID as WXCC_FLOW_ID in this GitHub environment.`);
+    const result = await request(config, 'Import draft', 'POST', '/v2/flows:import?overwrite=false&flowType=FLOW', flow);
+    return { metadata: result?.flow, created: true };
+  } catch (error) {
+    if (error instanceof WebexHttpError && error.status === 409) {
+      const existing = await findFlow(config, flow.name);
+      if (existing) return { metadata: existing, created: false };
     }
+    throw error;
+  }
+}
 
-    const path = `/flows/${flowId}`;
-    const draft = `/v2${path}`;
-    await request(config, 'Lock flow', 'POST', `${path}:lock`);
-    locked = true;
-    const current = await request(config, 'Read draft', 'GET', `${draft}:export?version=draft`);
-    requireValue(current?.name === flow.name, 'The flow ID does not match the demo flow name.');
-    if (config.flowId) {
-      requireValue(Number.isInteger(current.version) && current.version >= 0,
-        'Webex did not return the current flow version.');
-      await request(config, 'Save draft', 'POST', `${draft}?expectedVersion=${current.version}`, flow);
+async function confirmPublish(config, flow, flowId, previousTag, published) {
+  const newTag = (metadata) => {
+    const tag = labelVersion(metadata, config.label);
+    return tag?.flowVersionId !== previousTag?.flowVersionId ? tag : undefined;
+  };
+  let tag = newTag(published);
+  for (let attempt = 0; !tag && attempt < 4; attempt += 1) {
+    const metadata = await findFlow(config, flow.name);
+    if (metadata?.id === flowId && metadata.status === 'Published') tag = newTag(metadata);
+    if (!tag && attempt < 3) await delay(1000);
+  }
+  requireValue(tag, `Webex accepted publishing, but the new ${config.label} version could not be verified.`);
+  const stored = await request(config, 'Read tagged version', 'GET', `/v2/flows/${flowId}:export?version=${tag.flowVersionId}`);
+  verifyStoredFlow(stored, flow, 'Published version readback');
+  return tag.versionNumber ?? stored.version;
+}
+
+async function deploy(config, flow, releaseCommit) {
+  const { metadata, created } = await findOrImport(config, flow);
+  const flowId = metadata?.id;
+  requireValue(objectId.test(flowId ?? '') && ['Draft', 'Published'].includes(metadata.status),
+    'Webex did not confirm the flow ID and status.');
+  const path = `/flows/${flowId}`;
+  const draftPath = `/v2${path}`;
+  await request(config, 'Lock flow', 'POST', `${path}:lock`);
+  try {
+    const current = await request(config, 'Read current draft', 'GET', draftPath);
+    requireValue(flowName(current) === flow.name, 'The draft name does not match the release flow.');
+    if (!created) {
+      requireValue(Number.isInteger(current.version) && current.version >= 0, 'Webex did not return the current flow version.');
+      await request(config, 'Save draft', 'POST', `${draftPath}?expectedVersion=${current.version}`, flow);
     }
-    verifyPrompt(await request(config, 'Verify saved draft', 'GET', `${draft}:export?version=draft`), flow, 'Draft readback');
+    const saved = created ? current : await request(config, 'Read saved draft', 'GET', draftPath);
+    verifyStoredFlow(saved, flow, 'Draft readback');
+    const validation = await request(config, 'Validate stored draft', 'GET', `${draftPath}:validate?versionId=draft`);
+    requireValue(validation?.valid === true, 'The stored draft did not pass Webex validation.');
 
-    const sha = process.env.GITHUB_SHA ?? 'local';
-    await request(config, 'Publish flow', 'POST', `${path}:publish`, {
+    const published = await request(config, 'Publish flow', 'POST', `${path}:publish`, {
       tagIds: [config.label],
-      comment: `Cisco Live demo release ${sha}`,
+      comment: `Cisco Live demo release ${releaseCommit}`,
     });
-    const published = await request(config, 'Read published version', 'GET', `${draft}:export?version=latest`);
-    verifyPrompt(published, flow, 'Published readback');
-    const version = Number.isInteger(published.version) ? published.version : 'See Flow Designer';
-    const summary = `Commit ${sha}\nFlow ${flowId}\nPublished version ${version}\nRequested label ${config.label}\n`;
+    const version = await confirmPublish(config, flow, flowId, labelVersion(metadata, config.label), published);
+    const summary = `Verified ${flow.name} with the ${config.label} label${Number.isInteger(version) ? ` (version ${version})` : ''}.`;
     console.log(summary);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n\x60\x60\x60text\n${summary}\x60\x60\x60\n`);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${summary}\n`);
   } finally {
-    if (locked) {
-      await request(config, 'Unlock flow', 'POST', `/flows/${flowId}:unlock`).catch((error) => {
-        console.warn(`${error.message} Check the lock in Flow Designer.`);
-      });
+    await request(config, 'Unlock flow', 'POST', `${path}:unlock`).catch((error) => console.warn(error.message));
+  }
+}
+
+async function forEachFlow(entries, action) {
+  for (const entry of entries) {
+    try {
+      await action(entry.flow);
+    } catch (error) {
+      throw new Error(`${entry.name}: ${error.message}`);
     }
   }
 }
 
 async function main() {
   const mode = process.argv[2];
-  requireValue(['check', 'validate', 'deploy'].includes(mode), 'Usage: node scripts/flow.mjs check|validate|deploy');
-  const flow = JSON.parse(readFileSync(flowFile, 'utf8'));
-  checkFlow(flow);
-  console.log(`Local flow check passed for ${flow.name}.`);
-  if (mode === 'check') return;
+  requireValue(['plan', 'check', 'validate', 'deploy'].includes(mode), 'Usage: node scripts/flow.mjs plan|check|validate|deploy');
+  if (mode === 'plan') {
+    const manual = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? process.env.WXCC_MANUAL_FLOW ?? '' : undefined;
+    const plan = createPlan(process.env.GITHUB_SHA, process.env.FLOW_BASE_SHA, manual);
+    await forEachFlow(selectedFlows(JSON.stringify(plan)), checkFlow);
+    recordPlan(plan);
+    return;
+  }
+
+  requireValue(mode === 'check' || process.env.FLOW_PLAN, 'A reviewed flow plan is required for tenant API actions.');
+  const entries = selectedFlows(process.env.FLOW_PLAN);
+  await forEachFlow(entries, checkFlow);
+  if (mode === 'check') {
+    console.log(`Local checks passed for ${entries.length} flow(s).`);
+    return;
+  }
+  if (!entries.length) return;
 
   const config = settings();
-  const validation = await request(config, 'Validate flow', 'POST', '/v2/flows:validate', flow);
-  if (validation?.valid !== true) {
-    const issue = validation?.errors?.[0];
-    const message = typeof issue?.message === 'string' ? issue.message : 'Check the activity configuration in Webex.';
-    // Print only a bounded single-line diagnostic, never an entire API response.
-    throw new Error(`Webex rejected the flow. ${message.replace(/[\r\n]/g, ' ').slice(0, 240)}`);
-  }
-  console.log('Webex validation passed.');
+  await forEachFlow(entries, (flow) => validateSource(config, flow));
   if (mode === 'validate') return;
-  await deploy(config, flow);
+  requireValue(['Dev', 'Live'].includes(config.label), 'Set WXCC_LABEL to Dev or Live.');
+  const { commit } = JSON.parse(process.env.FLOW_PLAN);
+  await forEachFlow(entries, (flow) => deploy(config, flow, commit));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tenant_hash=${config.tenantHash}\n`);
 }
 
