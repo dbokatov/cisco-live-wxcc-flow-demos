@@ -5,10 +5,6 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths:
-      - 'demos/flow-cicd/flows/**'
-      - 'demos/flow-cicd/scripts/**'
-      - '.github/workflows/flow-cicd.yml'
   workflow_dispatch:
     inputs:
       mode:
@@ -16,6 +12,11 @@ on:
         type: choice
         options: [validate-dev, deploy-dev, promote]
         default: validate-dev
+      flow_name:
+        description: Exact repository flow name to validate or release manually
+        type: string
+        default: CiscoLive_OrderStatus_Demo
+        required: true
 
 permissions:
   contents: read
@@ -25,63 +26,97 @@ defaults:
     working-directory: demos/flow-cicd
 
 concurrency:
-  group: wxcc-flows-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
-  cancel-in-progress: false
+  group: wxcc-flow-catalog-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  queue: max
 
 jobs:
-  check:
+  plan:
     name: Check the flow JSON
     runs-on: ubuntu-latest
+    outputs:
+      flow_plan: ${{ steps.plan.outputs.flow_plan }}
+      has_flows: ${{ steps.plan.outputs.has_flows }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - run: node scripts/flow.mjs check
+      - id: plan
+        name: Plan and check new or changed flows
+        run: node scripts/flow.mjs plan
+        env:
+          FLOW_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          WXCC_MANUAL_FLOW: ${{ inputs.flow_name }}
 
   dev:
     name: DEV · Validate or deploy
-    needs: check
+    needs: plan
     if: >-
       github.ref == 'refs/heads/main' &&
       vars.WXCC_DEPLOY_ENABLED == 'true' &&
+      needs.plan.outputs.has_flows == 'true' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: dev
     outputs:
       tenant_hash: ${{ steps.flow.outputs.tenant_hash }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - id: flow
         run: node scripts/flow.mjs "$MODE"
         env:
           MODE: ${{ inputs.mode == 'validate-dev' && 'validate' || 'deploy' }}
+          FLOW_PLAN: ${{ needs.plan.outputs.flow_plan }}
           WXCC_API_ROOT: ${{ vars.WXCC_API_ROOT }}
           WXCC_ORG_ID: ${{ vars.WXCC_ORG_ID }}
-          WXCC_FLOW_ID: ${{ vars.WXCC_FLOW_ID }}
           WXCC_ACCESS_TOKEN: ${{ secrets.WXCC_ACCESS_TOKEN }}
           WXCC_LABEL: Dev
 
-  prod:
-    name: PROD · Approve after the DEV call
+  approval-config:
+    name: Check PROD required reviewers
     needs: dev
     if: >-
       vars.WXCC_PROMOTE_ENABLED == 'true' &&
       (github.event_name == 'push' || inputs.mode == 'promote')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Require a configured PROD approval rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/prod" \
+            --jq 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)') || {
+            echo 'Configure the prod environment with required reviewers before enabling promotion.' >&2
+            exit 1
+          }
+          if [[ "$reviewers" != 'true' ]]; then
+            echo 'Configure required reviewers in the prod environment before enabling promotion.' >&2
+            exit 1
+          fi
+
+  prod:
+    name: PROD · Promote the approved flows
+    needs: [plan, dev, approval-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: prod
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - run: node scripts/flow.mjs deploy
         env:
+          FLOW_PLAN: ${{ needs.plan.outputs.flow_plan }}
           DEV_TENANT_HASH: ${{ needs.dev.outputs.tenant_hash }}
           WXCC_API_ROOT: ${{ vars.WXCC_API_ROOT }}
           WXCC_ORG_ID: ${{ vars.WXCC_ORG_ID }}
-          WXCC_FLOW_ID: ${{ vars.WXCC_FLOW_ID }}
           WXCC_ACCESS_TOKEN: ${{ secrets.WXCC_ACCESS_TOKEN }}
           WXCC_LABEL: Live
