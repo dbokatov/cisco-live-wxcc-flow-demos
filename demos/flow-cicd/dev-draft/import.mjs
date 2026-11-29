@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const flow = JSON.parse(readFileSync(new URL('../flows/order-status.flow.json', import.meta.url), 'utf8'));
 flow.name = 'dbokatov_cidc';
@@ -7,8 +8,9 @@ flow.description = 'Test draft for the Webex Contact Center DEV tenant.';
 const prompt = 'Hello. This is a test of the Webex Contact Center DEV flow.';
 flow.nodes.find((node) => node.name === 'WelcomeMessage').properties.prompt.text = prompt;
 
-const { WXCC_API_ROOT, WXCC_ORG_ID, WXCC_ACCESS_TOKEN } = process.env;
+const { WXCC_API_ROOT, WXCC_ORG_ID, WXCC_ACCESS_TOKEN, WXCC_PUBLISH_DEV } = process.env;
 const projectId = '5e5c9ad6d61f870d6d778c1b';
+const objectId = /^[0-9a-f]{24}$/i;
 
 class WebexHttpError extends Error {
   constructor(operation, status, trackingId) {
@@ -34,7 +36,14 @@ async function request(project, operation, method, path, body) {
     throw new Error(`${operation} received no response. Tracking ID ${trackingId}.`);
   });
   if (!response.ok) throw new WebexHttpError(operation, response.status, trackingId);
-  return response.json();
+  const content = await response.text();
+  if (!content) return undefined;
+  if (content === 'OK') return content;
+  try {
+    return JSON.parse(content);
+  } catch {
+    throw new Error(`${operation} returned an unexpected response. Tracking ID ${trackingId}.`);
+  }
 }
 
 async function findExistingFlow(project) {
@@ -59,7 +68,7 @@ async function findExistingFlow(project) {
 async function getOrImportDraft(project) {
   const existing = await findExistingFlow(project);
   if (existing) {
-    console.log(`Found existing ${flow.name} in DEV. Checking the stored draft.`);
+    console.log(`Found existing ${flow.name} in DEV.`);
     return existing;
   }
   try {
@@ -74,12 +83,12 @@ async function getOrImportDraft(project) {
   }
 }
 
-function verifyDraft(stored) {
+function verifyFlow(stored, source) {
   if ((stored?.flowName ?? stored?.name) !== flow.name) {
-    throw new Error(`Draft readback did not confirm the name ${flow.name}.`);
+    throw new Error(`${source} readback did not confirm the name ${flow.name}.`);
   }
   const welcome = Array.isArray(stored.nodes) && stored.nodes.find((node) => node.name === 'WelcomeMessage');
-  if (!welcome) throw new Error('Draft readback did not contain the WelcomeMessage activity.');
+  if (!welcome) throw new Error(`${source} readback did not contain the WelcomeMessage activity.`);
 
   // The draft API can return activity inputs separately or in node properties.
   const inputs = welcome.inputs ?? welcome.properties;
@@ -88,8 +97,64 @@ function verifyDraft(stored) {
     ? greetings.length === 1 && greetings[0]?.type === 'tts' && greetings[0].value
     : inputs?.prompt?.text ?? welcome.properties?.prompt?.text;
   if (storedPrompt !== prompt) {
-    const reason = typeof storedPrompt === 'string' ? 'differs from the test greeting' : 'is missing from the draft response';
-    throw new Error(`The saved WelcomeMessage greeting ${reason}. Check the Play Message settings in DEV Flow Designer.`);
+    const reason = typeof storedPrompt === 'string' ? 'differs from the test greeting' : 'is missing from the response';
+    throw new Error(`${source} WelcomeMessage greeting ${reason}. Check Play Message in DEV Flow Designer.`);
+  }
+}
+
+async function verifyCurrentDraft(project, flowId) {
+  const stored = await request(project, 'Read current draft', 'GET', `/v2/flows/${flowId}`);
+  verifyFlow(stored, 'Draft');
+  console.log(`Verified DEV draft ${flow.name} and its welcome prompt.`);
+}
+
+function devTag(metadata) {
+  if (!Array.isArray(metadata?.tags)) return undefined;
+  return metadata.tags.find((tag) => tag?.id === 'Dev' && objectId.test(tag.flowVersionId ?? ''));
+}
+
+async function verifyPublishedVersion(project, flowId, tag) {
+  const path = `/v2/flows/${flowId}:export?version=${tag.flowVersionId}`;
+  const published = await request(project, 'Read published Dev version', 'GET', path);
+  verifyFlow(published, 'Published Dev version');
+  const version = tag.versionNumber ?? published.version;
+  const versionText = Number.isInteger(version) ? ` (version ${version})` : '';
+  console.log(`Verified ${flow.name} published with the Dev label${versionText}.`);
+}
+
+async function publishVerifiedDraft(project, flowId) {
+  const flowPath = `/flows/${flowId}`;
+  await request(project, 'Lock DEV draft', 'POST', `${flowPath}:lock`);
+  try {
+    // A previous run may have published successfully before its readback failed.
+    const current = await findExistingFlow(project);
+    if (current?.id !== flowId) throw new Error('Webex did not confirm the locked test flow.');
+    const currentTag = devTag(current);
+    if (currentTag) {
+      await verifyPublishedVersion(project, flowId, currentTag);
+      return;
+    }
+
+    await verifyCurrentDraft(project, flowId);
+    const storedValidation = await request(project, 'Validate stored DEV draft', 'GET', `/v2${flowPath}:validate?versionId=draft`);
+    if (storedValidation?.valid !== true) {
+      throw new Error('The stored draft did not pass Webex validation. Open the draft in DEV Flow Designer to review the errors.');
+    }
+
+    const published = await request(project, 'Publish DEV test flow', 'POST', `${flowPath}:publish`, {
+      tagIds: ['Dev'],
+      comment: `Publish ${flow.name} from GitHub Actions`,
+    });
+    let tag = devTag(published);
+    for (let attempt = 0; !tag && attempt < 4; attempt += 1) {
+      const metadata = await findExistingFlow(project);
+      if (metadata?.id === flowId && metadata.status === 'Published') tag = devTag(metadata);
+      if (!tag && attempt < 3) await delay(1000);
+    }
+    if (!tag) throw new Error('Webex accepted publishing, but the Dev label could not be verified. Check version history in DEV Flow Designer.');
+    await verifyPublishedVersion(project, flowId, tag);
+  } finally {
+    await request(project, 'Unlock test flow', 'POST', `${flowPath}:unlock`).catch((error) => console.warn(error.message));
   }
 }
 
@@ -110,12 +175,19 @@ async function main() {
   console.log(`Validated ${flow.name} in DEV.`);
 
   const draft = await getOrImportDraft(project);
-  if (!/^[0-9a-f]{24}$/i.test(draft?.id ?? '') || draft.status !== 'Draft') {
+  if (!objectId.test(draft?.id ?? '') || !['Draft', 'Published'].includes(draft.status)) {
+    throw new Error('Webex did not confirm the test flow ID and status. Inspect the flow in DEV Control Hub.');
+  }
+  if (WXCC_PUBLISH_DEV === 'true') {
+    const tag = devTag(draft);
+    if (tag) await verifyPublishedVersion(project, draft.id, tag);
+    else await publishVerifiedDraft(project, draft.id);
+    return;
+  }
+  if (draft.status !== 'Draft') {
     throw new Error('Webex did not confirm an unpublished draft. Inspect the flow in DEV Control Hub.');
   }
-  const stored = await request(project, 'Read current draft', 'GET', `/v2/flows/${draft.id}`);
-  verifyDraft(stored);
-  console.log(`Verified DEV draft ${flow.name} and its welcome prompt.`);
+  await verifyCurrentDraft(project, draft.id);
 }
 
 main().catch((error) => {
