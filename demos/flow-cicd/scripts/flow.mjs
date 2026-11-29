@@ -176,7 +176,7 @@ async function confirmPublish(config, flow, flowId, previousTag, published) {
   return tag.versionNumber ?? stored.version;
 }
 
-async function deploy(config, flow, releaseCommit) {
+async function deploy(config, flow, publishNote) {
   const { metadata, created } = await findOrImport(config, flow);
   const flowId = metadata?.id;
   requireValue(objectId.test(flowId ?? '') && ['Draft', 'Published'].includes(metadata.status),
@@ -198,7 +198,7 @@ async function deploy(config, flow, releaseCommit) {
 
     const published = await request(config, 'Publish flow', 'POST', `${path}:publish`, {
       tagIds: [config.label],
-      comment: `Cisco Live demo release ${releaseCommit}`,
+      comment: publishNote,
     });
     const version = await confirmPublish(config, flow, flowId, labelVersion(metadata, config.label), published);
     const summary = `Verified ${flow.name} with the ${config.label} label${Number.isInteger(version) ? ` (version ${version})` : ''}.`;
@@ -212,7 +212,7 @@ async function deploy(config, flow, releaseCommit) {
 async function forEachFlow(entries, action) {
   for (const entry of entries) {
     try {
-      await action(entry.flow);
+      await action(entry.flow, entry);
     } catch (error) {
       throw new Error(`${entry.name}: ${error.message}`);
     }
@@ -243,8 +243,7 @@ async function main() {
   await forEachFlow(entries, (flow) => validateSource(config, flow));
   if (mode === 'validate') return;
   requireValue(['Dev', 'Live'].includes(config.label), 'Set WXCC_LABEL to Dev or Live.');
-  const { commit } = JSON.parse(process.env.FLOW_PLAN);
-  await forEachFlow(entries, (flow) => deploy(config, flow, commit));
+  await forEachFlow(entries, (flow, entry) => deploy(config, flow, entry.publishNote));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `tenant_hash=${config.tenantHash}\n`);
 }
 

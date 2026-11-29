@@ -54,8 +54,13 @@ function listFlows(commit) {
   return entries;
 }
 
-function describe(item, change) {
-  return { file: item.file, name: item.name, digest: item.digest, change };
+function describe(item, change, head, base) {
+  const range = base ? `${base}..${head}` : head;
+  // Prefer the commit that changed the flow file over GitHub's generated merge message.
+  const publishNote = git('log', '-1', '--no-merges', '--full-history', '--format=%B', range, '--', item.file).trim()
+    || git('show', '-s', '--format=%B', head).trim()
+    || `Release commit ${head}`;
+  return { file: item.file, name: item.name, digest: item.digest, change, publishNote };
 }
 
 function canonicalize(value) {
@@ -72,7 +77,7 @@ export function createPlan(head, base, manualName) {
   if (manualName !== undefined) {
     const selected = current.get(manualName.toLowerCase());
     requireValue(selected?.name === manualName, 'Select the exact name of one flow in the release directory.');
-    return { commit: head, flows: [describe(selected, 'manual')] };
+    return { commit: head, flows: [describe(selected, 'manual', head)] };
   }
 
   requireValue(commitId.test(base ?? ''), 'No previous commit is available for this event. Select one flow in a manual run.');
@@ -82,7 +87,7 @@ export function createPlan(head, base, manualName) {
     const original = previous.get(key);
     if (original?.digest === item.digest || (original &&
       JSON.stringify(canonicalize(original.flow)) === JSON.stringify(canonicalize(item.flow)))) continue;
-    flows.push(describe(item, original ? 'changed' : 'new'));
+    flows.push(describe(item, original ? 'changed' : 'new', head, base));
   }
   return { commit: head, flows };
 }
@@ -111,13 +116,15 @@ export function selectedFlows(serializedPlan) {
     const match = current.get(entry.name.toLowerCase());
     requireValue(match?.name === entry.name && match.file === entry.file && match.digest === entry.digest && !seen.has(entry.name),
       `The flow plan did not match a unique file for ${entry.name}.`);
+    requireValue(typeof entry.publishNote === 'string' && entry.publishNote.trim(), `The flow plan has no publish note for ${entry.name}.`);
     seen.add(entry.name);
-    return match;
+    return { ...match, publishNote: entry.publishNote };
   });
 }
 
 export function recordPlan(plan) {
-  const lines = plan.flows.map(({ name, file, change }) => `${change}: ${name} (${JSON.stringify(file)})`);
+  const lines = plan.flows.map(({ name, file, change, publishNote }) =>
+    `${change}: ${name} (${JSON.stringify(file)})\n  Publish note: ${JSON.stringify(publishNote)}`);
   const result = lines.length ? lines.join('\n') : 'No new or changed flow definitions.';
   console.log(result);
   if (process.env.GITHUB_OUTPUT) {
