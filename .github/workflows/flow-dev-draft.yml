@@ -2,6 +2,11 @@ name: Import test flow into Webex CC DEV
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_dev:
+        description: Publish to DEV with the Dev label
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,7 +17,7 @@ concurrency:
 
 jobs:
   import:
-    name: Validate and import DEV draft
+    name: Import or publish the DEV test flow
     if: github.ref == 'refs/heads/main' && vars.WXCC_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -23,6 +28,7 @@ jobs:
           persist-credentials: false
       - run: node demos/flow-cicd/dev-draft/import.mjs
         env:
+          WXCC_PUBLISH_DEV: ${{ inputs.publish_dev }}
           WXCC_API_ROOT: ${{ vars.WXCC_API_ROOT }}
           WXCC_ORG_ID: ${{ vars.WXCC_ORG_ID }}
           WXCC_ACCESS_TOKEN: ${{ secrets.WXCC_ACCESS_TOKEN }}
