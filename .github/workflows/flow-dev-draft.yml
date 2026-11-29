@@ -3,6 +3,11 @@ name: Import test flow into Webex CC DEV
 on:
   workflow_dispatch:
     inputs:
+      test_flow:
+        description: DEV test flow to import or publish
+        type: choice
+        options: [dbokatov_cidc, dbokatov_cicd2]
+        default: dbokatov_cidc
       publish_dev:
         description: Publish to DEV with the Dev label
         type: boolean
@@ -28,6 +33,7 @@ jobs:
           persist-credentials: false
       - run: node demos/flow-cicd/dev-draft/import.mjs
         env:
+          WXCC_TEST_FLOW: ${{ inputs.test_flow }}
           WXCC_PUBLISH_DEV: ${{ inputs.publish_dev }}
           WXCC_API_ROOT: ${{ vars.WXCC_API_ROOT }}
           WXCC_ORG_ID: ${{ vars.WXCC_ORG_ID }}

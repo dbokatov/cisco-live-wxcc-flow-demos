@@ -35,12 +35,13 @@ The script sends the same JSON to each org. Validate the Play Message input with
 
 For the next release, merge a prompt change into `main`. Actions validates and publishes in DEV and waits for PROD approval. The reviewer checks the DEV call before approving. Actions then publishes in PROD using the same commit.
 
-## Publish the `dbokatov_cidc` test flow from GitHub
+## Publish a test flow from GitHub
 
 1. Open **Actions → Import test flow into Webex CC DEV → Run workflow** and select `main`.
-2. Select **Publish to DEV with the Dev label** and run the workflow. This option is off by default. The job uses the `dev` environment and requires `WXCC_DEPLOY_ENABLED=true`.
-3. Look for `Verified dbokatov_cidc published with the Dev label` in the job log. The job confirms the greeting in the version that holds the `Dev` label. If a version already has that label, the job checks it without publishing a new one.
-4. Map a dedicated DEV test number to `dbokatov_cidc` with the **Dev** label in Control Hub. Call the number and confirm the greeting plays before the call disconnects. [Set up a voice channel](https://help.webex.com/en-us/article/2dputx)
+2. Under **DEV test flow to import or publish**, select `dbokatov_cicd2` to try the [second test flow](../dev-draft/flows/dbokatov_cicd2.flow.json), or leave `dbokatov_cidc` selected to use the original.
+3. Select **Publish to DEV with the Dev label** and run the workflow. This option is off by default. The job uses the `dev` environment and requires `WXCC_DEPLOY_ENABLED=true`.
+4. Look for `Verified dbokatov_cicd2 published with the Dev label` when you select the second flow. The job confirms the greeting in the version that holds the `Dev` label. If a version already has that label, the job checks it without publishing a new one.
+5. Map a dedicated DEV test number to the selected flow with the **Dev** label in Control Hub. Call the number and confirm the greeting plays before the call disconnects. [Set up a voice channel](https://help.webex.com/en-us/article/2dputx)
 
 ## Troubleshoot a run
 
