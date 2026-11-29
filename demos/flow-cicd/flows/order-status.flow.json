@@ -1,0 +1,58 @@
+{
+  "name": "CiscoLive_OrderStatus_Demo",
+  "flowType": "FLOW",
+  "contactType": "telephony",
+  "description": "Order status greeting for the Cisco Live CI/CD demo.",
+  "variables": [],
+  "nodes": [
+    {
+      "id": "node-start",
+      "name": "NewContact",
+      "activityType": "start",
+      "properties": {
+        "activityName": "start",
+        "flowType": {
+          "eventSourceName": "WebexContactCenter",
+          "eventClassificationName": "VoiceInteractions",
+          "eventSpecificationName": "ContactStartWorkflow"
+        }
+      }
+    },
+    {
+      "id": "node-welcome",
+      "name": "WelcomeMessage",
+      "activityType": "action",
+      "properties": {
+        "activityName": "play-message",
+        "prompt": {
+          "promptType": "text",
+          "text": "Welcome to customer service.",
+          "textType": "text"
+        }
+      }
+    },
+    {
+      "id": "node-end",
+      "name": "DisconnectContact",
+      "activityType": "end",
+      "properties": { "activityName": "disconnect-contact" }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-start-welcome",
+      "from": "NewContact",
+      "to": "WelcomeMessage",
+      "condition": "out",
+      "properties": {}
+    },
+    {
+      "id": "edge-welcome-end",
+      "from": "WelcomeMessage",
+      "to": "DisconnectContact",
+      "condition": "default",
+      "properties": {}
+    }
+  ],
+  "preferences": []
+}

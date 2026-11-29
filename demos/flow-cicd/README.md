@@ -1,0 +1,25 @@
+# Webex Contact Center Flow CI/CD Demo
+
+Sample code for a Cisco Live Flow Designer session. A GitHub Actions workflow takes one reviewed FlowV2 JSON file from VS Code through two Webex Contact Center demo tenants. Call each tenant’s test number to hear the release.
+
+```mermaid
+flowchart LR
+    A[VS Code<br/>Edit the welcome prompt] -->|Push branch| B[GitHub pull request<br/>Check flow JSON]
+    B -->|Merge to main| C[GitHub Actions<br/>Deploy commit to DEV]
+    C -->|Webex Flow API| D[Webex CC DEV<br/>Publish Dev label]
+    D -->|Call DEV number| E{Approve PROD in GitHub}
+    E -->|Same commit and PROD credentials| F[Webex CC PROD demo tenant<br/>Publish Live label]
+    F -->|Call PROD demo number| G[Hear the released prompt]
+```
+
+| File | Purpose |
+| --- | --- |
+| [`flows/order-status.flow.json`](flows/order-status.flow.json) | Start → play a welcome message → disconnect. Change `WelcomeMessage.properties.prompt.text` on stage. |
+| [GitHub Actions workflow](../../.github/workflows/flow-cicd.yml) | Checks pull requests and runs the DEV and PROD jobs on the same commit. |
+| [`scripts/flow.mjs`](scripts/flow.mjs) | Checks the local graph and calls the Webex validate, draft, publish, and readback APIs. |
+| [`docs/setup.md`](docs/setup.md) | GitHub configuration, Webex tenant setup, first deployment, and troubleshooting. |
+| [`docs/demo.md`](docs/demo.md) | Live walkthrough and recovery steps. |
+
+The sample uses text to speech to keep the first release independent of queue IDs and uploaded audio. See the [setup guide](docs/setup.md) for adding tenant-specific resources. Run `node demos/flow-cicd/scripts/flow.mjs check` from the repository root to check the JSON locally. Use a current Node.js LTS release.
+
+The sample requires Flow Orchestration API access in both tenants. Confirm the Play Message input schema and TTS settings in each tenant before your live demo. See the [Webex Flow Orchestration guide](https://developer.webex.com/webex-contact-center/docs/api/guides/flow-orchestration) and the [published Webex Contact Center API specification](https://github.com/webex/webex-openapi-specs/blob/main/public-spec/webex-contact-center.json).
