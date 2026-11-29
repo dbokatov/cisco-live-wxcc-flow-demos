@@ -2,11 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const flow = JSON.parse(readFileSync(new URL('../flows/order-status.flow.json', import.meta.url), 'utf8'));
-flow.name = 'dbokatov_cidc';
-flow.description = 'Test draft for the Webex Contact Center DEV tenant.';
-const prompt = 'Hello. This is a test of the Webex Contact Center DEV flow.';
-flow.nodes.find((node) => node.name === 'WelcomeMessage').properties.prompt.text = prompt;
+const testFlow = process.env.WXCC_TEST_FLOW || 'dbokatov_cidc';
+const flowFiles = new Map([
+  ['dbokatov_cidc', '../flows/order-status.flow.json'],
+  ['dbokatov_cicd2', './flows/dbokatov_cicd2.flow.json'],
+]);
+const flowFile = flowFiles.get(testFlow);
+if (!flowFile) throw new Error('Select a supported DEV test flow.');
+
+const flow = JSON.parse(readFileSync(new URL(flowFile, import.meta.url), 'utf8'));
+const welcome = flow.nodes.find((node) => node.name === 'WelcomeMessage');
+if (testFlow === 'dbokatov_cidc') {
+  flow.name = testFlow;
+  flow.description = 'Test draft for the Webex Contact Center DEV tenant.';
+  welcome.properties.prompt.text = 'Hello. This is a test of the Webex Contact Center DEV flow.';
+}
+const prompt = welcome?.properties?.prompt?.text;
+if (flow.name !== testFlow || typeof prompt !== 'string' || !prompt.trim()) {
+  throw new Error('The selected test flow must have the expected name and a welcome prompt.');
+}
 
 const { WXCC_API_ROOT, WXCC_ORG_ID, WXCC_ACCESS_TOKEN, WXCC_PUBLISH_DEV } = process.env;
 const projectId = '5e5c9ad6d61f870d6d778c1b';
