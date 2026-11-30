@@ -18,6 +18,7 @@ flowchart LR
 | [GitHub Actions workflow](../../.github/workflows/flow-cicd.yml) | Checks pull requests and runs the DEV and PROD jobs with the same release plan. |
 | [`scripts/catalog.mjs`](scripts/catalog.mjs) | Compares the Git versions of the managed flows and records the selected files and commit. |
 | [`scripts/flow.mjs`](scripts/flow.mjs) | Checks the selected graphs and calls the Webex validate, draft, publish, and readback APIs. |
+| [`scripts/export-flow-pr.py`](scripts/export-flow-pr.py) | Exports a published FlowV2 version by name and can open a draft PR for the reviewed JSON. |
 | [`docs/setup.md`](docs/setup.md) | GitHub configuration, Webex tenant setup, first deployment, and troubleshooting. |
 | [`docs/demo.md`](docs/demo.md) | Live walkthrough and recovery steps. |
 
@@ -136,6 +137,37 @@ VS Code is optional. You can create the topic branch on GitHub, use **Add file �
 1. Merge the PR into `main`. With `WXCC_DEPLOY_ENABLED=true`, the release workflow validates and publishes only the selected flow files to DEV with the **Dev** label. Open the Actions summary to confirm the flow names and published versions. Call the dedicated DEV number mapped to the flow and **Dev** label. Check the greeting or the changed path and verify **Version history → Publish note**.
 2. When the `prod` environment has its own credentials, required reviewers, and `WXCC_PROMOTE_ENABLED=true`, GitHub queues PROD after DEV succeeds. In **Actions → the release run → Review deployments**, review the exact commit and flow list, then approve `prod` after the DEV test passes.
 3. Confirm the same listed flows are published in PROD with **Live**. Call the number mapped to the **Live** label and verify the expected behavior. Configure or verify the entry point mapping in each tenant before using that number. [Release setup](docs/setup.md#release-new-or-changed-flows) · [Review a GitHub deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+
+### Export and open a draft PR with Python
+
+Run [`export-flow-pr.py`](scripts/export-flow-pr.py) from the repository root. The script uses Python 3 and its standard library. To open a PR, you also need Git, a current Node.js LTS release, and [GitHub CLI](https://cli.github.com/manual/gh_auth_login) with write access to your GitHub repository. Point `origin` to the repository where you want to open the PR and make sure your Git identity is configured. If Git needs HTTPS credentials, use `gh auth setup-git`.
+
+Set your authoring tenant values in a Bash session. `WXCC_AUTHOR_DC` uses the API region code, such as `us1` or `eu2`. If your tenant uses a different gateway or the `/flow-store` prefix, set `WXCC_AUTHOR_API_ROOT` to the full API root from the [tenant setup guide](docs/setup.md#2-connect-the-webex-tenants). This setting takes precedence over the region code. [Cisco regional API URLs](https://developer.webex.com/webex-contact-center/docs/frequently-asked-questions-cc)
+
+```bash
+export WXCC_AUTHOR_ORG_ID='YOUR-AUTHORING-ORG-UUID'
+export WXCC_AUTHOR_DC='us1'
+read -rs -p 'Authoring tenant access token: ' WXCC_AUTHOR_ACCESS_TOKEN
+printf '\n'
+export WXCC_AUTHOR_ACCESS_TOKEN
+
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py 'dbokatov_Flow1'
+```
+
+Use your exact Webex flow name. The command exports the published version with the **Test** label and prints a local preview path. Use `--label Dev` or `--version-id VERSION_OBJECT_ID` if you tested a different version. The script removes server metadata and preserves the flow graph, variables, activity settings, and event paths.
+
+Review the preview before it goes to GitHub. Check any tenant-specific fields the script lists, and inspect URLs, request bodies, and headers for content that should stay private. Use the resource options above to prepare the flow for its targets. Once you have the reviewed JSON, run:
+
+```bash
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py 'dbokatov_Flow1' \
+  --from-file /path/to/dbokatov_flow1.flow.json \
+  --create-pr \
+  --message 'Update the Flow1 welcome and queue behavior'
+```
+
+The second command uses the reviewed file and requires no Webex token. It keeps the existing Git path if the flow name already exists, then checks the JSON, pushes a new branch, and opens a draft PR against `main`. Add your test evidence before marking it ready for review. In a public repository, the branch and draft PR are visible as soon as they are pushed.
+
+You can also run the export and PR creation together by adding `--create-pr` to the first command. The script pauses for you to review the preview and confirm the push. Use the two-command method above if you need to edit the export before submitting it.
 
 ## Use a Webex OAuth 2.0 Integration with GitHub Actions
 
