@@ -190,6 +190,15 @@ You can also run the export and PR creation together by adding `--create-pr` to 
 | `No published version with the Test label` | Open the flow's **Version history** and pass the label you actually tested, such as `--label Dev`, or the exact `--version-id`. |
 | `already matches main. No PR to create.` | The reviewed definition is already in Git. Make the flow change, publish it in the authoring tenant, and export the new version. |
 
+## Retire a flow from PROD
+
+When a flow name is removed from the Git catalog, open the **Check the flow JSON** run summary on the PR. It lists the flow under **Flow retirements** with the notice `Retirement requested`. The notice records the requested retirement. The pipeline leaves the flow in Webex CC, and a PR that only removes flows has no tenant deployment. Moving a file while keeping the same flow name does not request retirement.
+
+1. **Move traffic off the old flow.** Deploy the replacement if one is needed. In PROD Control Hub, review channel and entry point routing, including scheduled strategies, and any references from other flows. Update those references, then make test calls through the affected entry points and confirm the old flow is no longer receiving traffic. [Cisco routing and flow chaining guide](https://help.webex.com/en-us/article/nhovcy4)
+2. **Keep the old flow for rollback.** Record the original routing and version labels, export a copy of the flow to approved storage, and keep the flow in PROD for the agreed rollback window. A JSON export does not restore routing assignments or the flow's version history.
+3. **Delete the flow after sign-off.** In the **PROD** organization, go to **Contact Center → Customer Experience → Flows**, find the exact flow, select **⋯ → Delete**, then confirm. If Webex blocks deletion because another flow still references it, resolve the reference first. The documented Flow Orchestration API has no flow delete operation. [Cisco deletion steps](https://help.webex.com/en-us/article/nhovcy4) · [Flow Orchestration API guide](https://developer.webex.com/webex-contact-center/docs/api/guides/flow-orchestration)
+4. **Verify and record the result.** Confirm the flow is gone from the PROD Flows list, make a final test call on the replacement path if one exists, and record the result in the PR or change ticket.
+
 ## Use a Webex OAuth 2.0 Integration with GitHub Actions
 
 The sample workflow accepts a Webex access token in `WXCC_ACCESS_TOKEN`. Use the steps below in **your own repository** to have each deployment job obtain that token automatically. A Webex CC admin authorizes the integration in a browser during setup. GitHub Actions then uses the refresh token on subsequent runs.
