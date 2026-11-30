@@ -1,60 +1,94 @@
 {
-  "name": "dbokatov_cidc",
+  "schemaVersion": "2.0",
   "flowType": "FLOW",
-  "contactType": "telephony",
+  "name": "dbokatov_cidc",
   "description": "Test draft for the Webex Contact Center DEV tenant.",
   "variables": [],
   "nodes": [
     {
-      "id": "node-start",
       "name": "NewContact",
       "activityType": "start",
       "properties": {
-        "activityName": "start",
+        "activityName": "NewContact",
+        "name": "NewContact",
+        "activityId": "start",
         "flowType": {
           "eventSourceName": "WebexContactCenter",
+          "eventSpecificationName": "ContactStartWorkflow",
+          "eventClassificationId": "5f10475cf021306e89e1692c",
           "eventClassificationName": "VoiceInteractions",
-          "eventSpecificationName": "ContactStartWorkflow"
+          "eventSpecificationId": "5f2d02144332507e39cc8a7f",
+          "eventSourceId": "5eff0e2eb10162499bc9f932"
         }
       }
     },
     {
-      "id": "node-welcome",
       "name": "WelcomeMessage",
       "activityType": "action",
       "properties": {
+        "connector_name": "Cisco Cloud Text-to-Speech",
+        "name": "WelcomeMessage",
+        "connector:type": "Cisco Cloud Text-to-Speech",
+        "prompts": null,
+        "connector_type": "Cisco Cloud Text-to-Speech",
+        "volumeGainDb": 0,
+        "promptsTts": [
+          {
+            "name": "Hello. This is the updated greeting for the first DEV test flow.",
+            "type": "tts",
+            "value": "Hello. This is the updated greeting for the first DEV test flow."
+          }
+        ],
+        "connector": "Cisco Cloud Text-to-Speech",
+        "speakingRate": 1,
+        "toggle": true,
         "activityName": "play-message",
-        "prompt": {
-          "promptType": "text",
-          "text": "Hello. This is the updated greeting for the first DEV test flow.",
-          "textType": "text"
-        }
+        "connector:name": "Cisco Cloud Text-to-Speech",
+        "activityId": "5f114466ef5cfc454fbbf131"
       }
     },
     {
-      "id": "node-end",
       "name": "DisconnectContact",
       "activityType": "end",
       "properties": {
-        "activityName": "disconnect-contact"
+        "activityName": "disconnect-contact",
+        "name": "DisconnectContact",
+        "activityId": "5faa898c8bf5b65b82f0706b"
       }
     }
   ],
   "edges": [
     {
-      "id": "edge-start-welcome",
       "from": "NewContact",
       "to": "WelcomeMessage",
       "condition": "out",
       "properties": {}
     },
     {
-      "id": "edge-welcome-end",
       "from": "WelcomeMessage",
       "to": "DisconnectContact",
       "condition": "default",
       "properties": {}
     }
   ],
-  "preferences": []
+  "eventFlows": null,
+  "preferences": [
+    {
+      "name": "autoSave",
+      "value": "true",
+      "type": "Boolean"
+    },
+    {
+      "name": "hideSecureCADWarning",
+      "value": "false",
+      "type": "Boolean"
+    },
+    {
+      "name": "viewSettings",
+      "value": "{\"compactView\":false,\"curvedLinks\":true,\"thickness\":2,\"linkColor\":\"blue\",\"linkErrorPathColor\":\"red\",\"selectionColor\":\"blue\",\"clickToConnect\":true,\"gridlines\":false}",
+      "type": "Object"
+    }
+  ],
+  "associatedChannels": [],
+  "desktopVariableViewOrder": {}
 }
