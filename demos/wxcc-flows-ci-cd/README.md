@@ -21,7 +21,7 @@ flowchart LR
 | [`docs/setup.md`](docs/setup.md) | GitHub configuration, Webex tenant setup, first deployment, and troubleshooting. |
 | [`docs/demo.md`](docs/demo.md) | Live walkthrough and recovery steps. |
 
-The sample uses text to speech to keep the first release independent of queue IDs and uploaded audio. See the [setup guide](docs/setup.md) for adding tenant-specific resources. Run `node demos/flow-cicd/scripts/flow.mjs check` from the repository root to check the JSON locally. Use a current Node.js LTS release.
+The sample uses text to speech to keep the first release independent of queue IDs and uploaded audio. See the [setup guide](docs/setup.md) for adding tenant-specific resources. Run `node demos/wxcc-flows-ci-cd/scripts/flow.mjs check` from the repository root to check the JSON locally. Use a current Node.js LTS release.
 
 Add managed definitions as `*.flow.json` under [`flows/`](flows/). Keep a stable, unique Webex flow name in each file. The workflow resolves that name independently in each tenant. The manual DEV workflow can also select `dbokatov_cidc` or `dbokatov_cicd2` from this directory.
 
@@ -99,7 +99,7 @@ git switch main &&
 git pull --ff-only origin main &&
 git switch -c flow/update-order-status
 
-FLOW_FILE=demos/flow-cicd/flows/order-status.flow.json
+FLOW_FILE=demos/wxcc-flows-ci-cd/flows/order-status.flow.json
 jq -e '
   if .flowType == "FLOW" and (.nodes | type == "array") and (.edges | type == "array")
   then del(.id, .orgId, .projectId, .version, .status,
@@ -107,7 +107,7 @@ jq -e '
   else error("Expected a FlowV2 FLOW export") end
 ' "$FLOW_EXPORT" > "$FLOW_EXPORT.normalized" &&
   cp "$FLOW_EXPORT.normalized" "$FLOW_FILE" &&
-  node demos/flow-cicd/scripts/flow.mjs check
+  node demos/wxcc-flows-ci-cd/scripts/flow.mjs check
 ```
 
 After the local check passes, stage the export and review the diff.

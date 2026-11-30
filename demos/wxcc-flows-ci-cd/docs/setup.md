@@ -3,7 +3,7 @@
 ## 1. Add the workflow to GitHub
 
 1. Clone or copy this repository into a repo you control. The default branch is `main`.
-2. Keep the [workflow file](../../../.github/workflows/flow-cicd.yml) in `.github/workflows/` at the repository root and the flow and script in `demos/flow-cicd/`. GitHub discovers the workflow automatically. Under **Actions**, look for **Webex CC flow release**.
+2. Keep the [workflow file](../../../.github/workflows/flow-cicd.yml) in `.github/workflows/` at the repository root and the flow and script in `demos/wxcc-flows-ci-cd/`. GitHub discovers the workflow automatically. Under **Actions**, look for **Webex CC flow release**.
 3. Under **Settings → Environments**, create `dev` and `prod`. In both environments restrict deployment branches to `main`. In `prod`, add a **Required reviewer**. If **Prevent self-review** is enabled, arrange for a second person to approve. Add these settings before storing the PROD token or enabling promotion. [GitHub environment setup](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 4. For a shared repo, protect `main` with PR review and require the **Check the flow JSON** status check once it has run. Review changes to the release workflow and script along with changes to the flow.
 
