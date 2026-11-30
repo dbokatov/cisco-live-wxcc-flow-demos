@@ -26,7 +26,7 @@
         "activityName": "play-message",
         "prompt": {
           "promptType": "text",
-          "text": "Hello. This is the updated greeting for the second DEV test flow.",
+          "text": "Hello. TEST!!!! This is the updated greeting for the second DEV test flow.",
           "textType": "text"
         }
       }
