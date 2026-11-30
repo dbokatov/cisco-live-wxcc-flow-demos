@@ -32,10 +32,12 @@ REVIEW_FIELDS = {
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Keep the bearer token on the configured Webex gateway by rejecting redirects."""
         return None
 
 
 def webex_config():
+    """Read the authoring tenant settings and return its project URL and token."""
     token = os.environ.get('WXCC_AUTHOR_ACCESS_TOKEN', '').strip()
     if not token or any(char in token for char in '\r\n'):
         raise ValueError('Set WXCC_AUTHOR_ACCESS_TOKEN to an authoring tenant token with cjp:config_read.')
@@ -57,6 +59,7 @@ def webex_config():
 
 
 def webex_get(project, token, path, operation):
+    """Read JSON from Webex and report failures without printing the response body."""
     request = Request(project + path, headers={'Authorization': f'Bearer {token}', 'Accept': 'application/json'})
     try:
         with build_opener(NoRedirect()).open(request, timeout=30) as response:
@@ -68,6 +71,7 @@ def webex_get(project, token, path, operation):
 
 
 def find_flow(project, token, name):
+    """Search the paged flow list for an exact name match."""
     for page in range(100):
         query = urlencode(dict(flowType='FLOW', partialNameSearch=name, includePagination='true', page=page, size=50))
         result = webex_get(project, token, f'/flows?{query}', 'flow lookup')
@@ -90,6 +94,7 @@ def find_flow(project, token, name):
 
 
 def export_flow(name, label, version_id):
+    """Resolve the requested label or version ID and download that published flow."""
     project, token = webex_config()
     metadata = find_flow(project, token, name)
     flow_id = metadata.get('id')
@@ -107,6 +112,7 @@ def export_flow(name, label, version_id):
 
 
 def normalize(flow, name):
+    """Check the FlowV2 export and remove server metadata while preserving the flow definition."""
     if not isinstance(flow, dict) or flow.get('flowType') != 'FLOW' or not all(
         isinstance(flow.get(key), list) for key in ('nodes', 'edges')
     ):
@@ -122,6 +128,7 @@ def normalize(flow, name):
 
 
 def fields_to_review(value):
+    """Find populated fields that may need a resource mapping or privacy review."""
     found = set()
     if isinstance(value, dict):
         for key, child in value.items():
@@ -135,6 +142,7 @@ def fields_to_review(value):
 
 
 def command(*args, cwd=None, stdin=None):
+    """Run a local command without passing along the Webex access token."""
     child_env = dict(os.environ, GIT_TERMINAL_PROMPT='0')
     child_env.pop('WXCC_AUTHOR_ACCESS_TOKEN', None)
     result = subprocess.run(args, cwd=cwd, input=stdin, text=True, capture_output=True, env=child_env, timeout=120)
@@ -145,10 +153,12 @@ def command(*args, cwd=None, stdin=None):
 
 
 def origin_repo(root):
+    """Confirm that Git fetch and push use the same GitHub repository."""
     fetch = command('git', 'remote', 'get-url', 'origin', cwd=root)
     push = command('git', 'remote', 'get-url', '--push', 'origin', cwd=root)
 
     def parse(remote):
+        """Extract the GitHub owner and repo from a supported remote URL."""
         match = re.fullmatch(r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+?)(?:\.git)?/?', remote)
         if not match:
             raise ValueError('Set origin to your target github.com repository using a standard HTTPS or SSH URL.')
@@ -161,6 +171,7 @@ def origin_repo(root):
 
 
 def repository_path(worktree, name, slug):
+    """Reuse the file for an existing flow name or choose a path for a new flow."""
     catalog = worktree / CATALOG
     if not catalog.is_dir():
         raise ValueError(f'The target main branch does not contain {CATALOG}.')
@@ -186,6 +197,7 @@ def repository_path(worktree, name, slug):
 
 
 def create_pr(root, repo, name, slug, content, message, fields):
+    """Check and commit the flow in a temporary worktree, then push and open a draft PR."""
     branch = f'flow/{slug}-{uuid4().hex[:8]}'
     command('git', 'fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', cwd=root)
     description = f'Exported FlowV2 definition for `{name}`.\n\nAdd the tested Webex version and call results before merging.'
@@ -214,6 +226,7 @@ def create_pr(root, repo, name, slug, content, message, fields):
 
 
 def main():
+    """Save a local preview and open a draft PR when requested."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('flow_name', help='exact name of the flow in Webex CC')
     source = parser.add_mutually_exclusive_group()
