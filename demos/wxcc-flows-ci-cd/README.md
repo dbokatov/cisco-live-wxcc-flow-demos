@@ -140,34 +140,55 @@ VS Code is optional. You can create the topic branch on GitHub, use **Add file â
 
 ### Export and open a draft PR with Python
 
-Run [`export-flow-pr.py`](scripts/export-flow-pr.py) from the repository root. The script uses Python 3 and its standard library. To open a PR, you also need Git, a current Node.js LTS release, and [GitHub CLI](https://cli.github.com/manual/gh_auth_login) with write access to your GitHub repository. Point `origin` to the repository where you want to open the PR and make sure your Git identity is configured. If Git needs HTTPS credentials, use `gh auth setup-git`.
+The [`export-flow-pr.py`](scripts/export-flow-pr.py) script exports a published Webex flow to a local preview and can open a draft PR for the reviewed JSON. Python 3 and its standard library are enough to export. For PR creation, install Git, a current Node.js LTS release, and [GitHub CLI](https://cli.github.com/manual/gh_auth_login). Sign in with `gh auth login`, configure your Git identity, and point `origin` to the GitHub repository where you want the PR. Use `gh auth setup-git` if Git needs HTTPS credentials.
 
-Set your authoring tenant values in a Bash session. `WXCC_AUTHOR_DC` uses the API region code, such as `us1` or `eu2`. If your tenant uses a different gateway or the `/flow-store` prefix, set `WXCC_AUTHOR_API_ROOT` to the full API root from the [tenant setup guide](docs/setup.md#2-connect-the-webex-tenants). This setting takes precedence over the region code. [Cisco regional API URLs](https://developer.webex.com/webex-contact-center/docs/frequently-asked-questions-cc)
+#### 1. Open the repository and set the tenant values
+
+From the folder that contains your clone, run `cd cisco-live-wxcc-flow-demos`. If you chose another clone directory, use its name instead. Run `git rev-parse --show-toplevel` to confirm the path. The commands below use the repository root as the working directory.
+
+Set the values for the tenant that holds the tested flow. `WXCC_AUTHOR_DC` uses the API region code, such as `us1` or `eu2`. If your tenant uses a different gateway or the `/flow-store` prefix, set `WXCC_AUTHOR_API_ROOT` to the full API root from the [tenant setup guide](docs/setup.md#2-connect-the-webex-tenants). That setting takes precedence over the region code. [Cisco regional API URLs](https://developer.webex.com/webex-contact-center/docs/frequently-asked-questions-cc)
 
 ```bash
 export WXCC_AUTHOR_ORG_ID='YOUR-AUTHORING-ORG-UUID'
 export WXCC_AUTHOR_DC='us1'
-read -rs -p 'Authoring tenant access token: ' WXCC_AUTHOR_ACCESS_TOKEN
+printf 'Webex access token for this tenant: '
+read -rs WXCC_AUTHOR_ACCESS_TOKEN
 printf '\n'
 export WXCC_AUTHOR_ACCESS_TOKEN
-
-python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py 'dbokatov_Flow1'
 ```
 
-Use your exact Webex flow name. The command exports the published version with the **Test** label and prints a local preview path. Use `--label Dev` or `--version-id VERSION_OBJECT_ID` if you tested a different version. The script removes server metadata and preserves the flow graph, variables, activity settings, and event paths.
+#### 2. Export the published version you tested
 
-Review the preview before it goes to GitHub. Check any tenant-specific fields the script lists, and inspect URLs, request bodies, and headers for content that should stay private. Use the resource options above to prepare the flow for its targets. Once you have the reviewed JSON, run:
+Use the exact Webex flow name and the label shown in **Version history**. The authoring walkthrough uses **Test**, which is also the script's default. The demo flow `dbokatov_cidc` was published in DEV with **Dev**. For that flow, use the DEV tenant settings above and run:
 
 ```bash
-python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py 'dbokatov_Flow1' \
-  --from-file /path/to/dbokatov_flow1.flow.json \
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc --label Dev
+```
+
+The script prints a real path after `FlowV2 preview:`. It removes server metadata and preserves the flow graph, variables, activity settings, and event paths. Use `--version-id VERSION_OBJECT_ID` to pin the exact published version when a label may have moved. Pass the API's version object ID, which differs from the version number shown in Flow Designer.
+
+#### 3. Review the preview and open the draft PR
+
+Open the preview in an editor and review tenant-specific fields, URLs, request bodies, and headers. Use the resource options above to prepare the flow for DEV and PROD. Then run this with the same flow name and paste the full preview file path when prompted.
+
+```bash
+printf 'Reviewed FlowV2 preview path: '
+IFS= read -r preview_path
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc \
+  --from-file "$preview_path" \
   --create-pr \
-  --message 'Update the Flow1 welcome and queue behavior'
+  --message 'Export the dbokatov_cidc DEV flow'
 ```
 
 The second command uses the reviewed file and requires no Webex token. It keeps the existing Git path if the flow name already exists, then checks the JSON, pushes a new branch, and opens a draft PR against `main`. Add your test evidence before marking it ready for review. In a public repository, the branch and draft PR are visible as soon as they are pushed.
 
-You can also run the export and PR creation together by adding `--create-pr` to the first command. The script pauses for you to review the preview and confirm the push. Use the two-command method above if you need to edit the export before submitting it.
+You can also run the export and PR creation together by adding `--create-pr` to the export command in step 2. The script pauses for you to review the preview and confirm the push. Use the two-command method above if you need to edit the export before submitting it.
+
+| If you seeâ€¦ | What to do |
+| --- | --- |
+| `can't open file ... export-flow-pr.py` | Check that you are inside the cloned repository and on a branch containing the script. |
+| `No published version with the Test label` | Open the flow's **Version history** and pass the label you actually tested, such as `--label Dev`, or the exact `--version-id`. |
+| `already matches main. No PR to create.` | The reviewed definition is already in Git. Make the flow change, publish it in the authoring tenant, and export the new version. |
 
 ## Use a Webex OAuth 2.0 Integration with GitHub Actions
 
