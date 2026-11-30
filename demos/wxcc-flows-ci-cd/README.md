@@ -18,6 +18,7 @@ flowchart LR
 | [GitHub Actions workflow](../../.github/workflows/flow-cicd.yml) | Checks pull requests and runs the DEV and PROD jobs with the same release plan. |
 | [`scripts/catalog.mjs`](scripts/catalog.mjs) | Compares the Git versions of the managed flows and records the selected files and commit. |
 | [`scripts/flow.mjs`](scripts/flow.mjs) | Checks the selected graphs and calls the Webex validate, draft, publish, and readback APIs. |
+| [`scripts/export-flow-pr.py`](scripts/export-flow-pr.py) | Exports a published FlowV2 version by name and can open a draft PR for the reviewed JSON. |
 | [`docs/setup.md`](docs/setup.md) | GitHub configuration, Webex tenant setup, first deployment, and troubleshooting. |
 | [`docs/demo.md`](docs/demo.md) | Live walkthrough and recovery steps. |
 
@@ -136,6 +137,58 @@ VS Code is optional. You can create the topic branch on GitHub, use **Add file �
 1. Merge the PR into `main`. With `WXCC_DEPLOY_ENABLED=true`, the release workflow validates and publishes only the selected flow files to DEV with the **Dev** label. Open the Actions summary to confirm the flow names and published versions. Call the dedicated DEV number mapped to the flow and **Dev** label. Check the greeting or the changed path and verify **Version history → Publish note**.
 2. When the `prod` environment has its own credentials, required reviewers, and `WXCC_PROMOTE_ENABLED=true`, GitHub queues PROD after DEV succeeds. In **Actions → the release run → Review deployments**, review the exact commit and flow list, then approve `prod` after the DEV test passes.
 3. Confirm the same listed flows are published in PROD with **Live**. Call the number mapped to the **Live** label and verify the expected behavior. Configure or verify the entry point mapping in each tenant before using that number. [Release setup](docs/setup.md#release-new-or-changed-flows) · [Review a GitHub deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+
+### Export and open a draft PR with Python
+
+The [`export-flow-pr.py`](scripts/export-flow-pr.py) script exports a published Webex flow to a local preview and can open a draft PR for the reviewed JSON. Python 3 and its standard library are enough to export. For PR creation, install Git, a current Node.js LTS release, and [GitHub CLI](https://cli.github.com/manual/gh_auth_login). Sign in with `gh auth login`, configure your Git identity, and point `origin` to the GitHub repository where you want the PR. Use `gh auth setup-git` if Git needs HTTPS credentials.
+
+#### 1. Open the repository and set the tenant values
+
+From the folder that contains your clone, run `cd cisco-live-wxcc-flow-demos`. If you chose another clone directory, use its name instead. Run `git rev-parse --show-toplevel` to confirm the path. The commands below use the repository root as the working directory.
+
+Set the values for the tenant that holds the tested flow. `WXCC_AUTHOR_DC` uses the API region code, such as `us1` or `eu2`. If your tenant uses a different gateway or the `/flow-store` prefix, set `WXCC_AUTHOR_API_ROOT` to the full API root from the [tenant setup guide](docs/setup.md#2-connect-the-webex-tenants). That setting takes precedence over the region code. [Cisco regional API URLs](https://developer.webex.com/webex-contact-center/docs/frequently-asked-questions-cc)
+
+```bash
+export WXCC_AUTHOR_ORG_ID='YOUR-AUTHORING-ORG-UUID'
+export WXCC_AUTHOR_DC='us1'
+printf 'Webex access token for this tenant: '
+read -rs WXCC_AUTHOR_ACCESS_TOKEN
+printf '\n'
+export WXCC_AUTHOR_ACCESS_TOKEN
+```
+
+#### 2. Export the published version you tested
+
+Use the exact Webex flow name and the label shown in **Version history**. The authoring walkthrough uses **Test**, which is also the script's default. The demo flow `dbokatov_cidc` was published in DEV with **Dev**. For that flow, use the DEV tenant settings above and run:
+
+```bash
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc --label Dev
+```
+
+The script prints a real path after `FlowV2 preview:`. It removes server metadata and preserves the flow graph, variables, activity settings, and event paths. Use `--version-id VERSION_OBJECT_ID` to pin the exact published version when a label may have moved. Pass the API's version object ID, which differs from the version number shown in Flow Designer.
+
+#### 3. Review the preview and open the draft PR
+
+Open the preview in an editor and review tenant-specific fields, URLs, request bodies, and headers. Use the resource options above to prepare the flow for DEV and PROD. Then run this with the same flow name and paste the full preview file path when prompted.
+
+```bash
+printf 'Reviewed FlowV2 preview path: '
+IFS= read -r preview_path
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc \
+  --from-file "$preview_path" \
+  --create-pr \
+  --message 'Export the dbokatov_cidc DEV flow'
+```
+
+The second command uses the reviewed file and requires no Webex token. It keeps the existing Git path if the flow name already exists, then checks the JSON, pushes a new branch, and opens a draft PR against `main`. Add your test evidence before marking it ready for review. In a public repository, the branch and draft PR are visible as soon as they are pushed.
+
+You can also run the export and PR creation together by adding `--create-pr` to the export command in step 2. The script pauses for you to review the preview and confirm the push. Use the two-command method above if you need to edit the export before submitting it.
+
+| If you see… | What to do |
+| --- | --- |
+| `can't open file ... export-flow-pr.py` | Check that you are inside the cloned repository and on a branch containing the script. |
+| `No published version with the Test label` | Open the flow's **Version history** and pass the label you actually tested, such as `--label Dev`, or the exact `--version-id`. |
+| `already matches main. No PR to create.` | The reviewed definition is already in Git. Make the flow change, publish it in the authoring tenant, and export the new version. |
 
 ## Retire a flow from PROD
 
