@@ -137,6 +137,15 @@ VS Code is optional. You can create the topic branch on GitHub, use **Add file �
 2. When the `prod` environment has its own credentials, required reviewers, and `WXCC_PROMOTE_ENABLED=true`, GitHub queues PROD after DEV succeeds. In **Actions → the release run → Review deployments**, review the exact commit and flow list, then approve `prod` after the DEV test passes.
 3. Confirm the same listed flows are published in PROD with **Live**. Call the number mapped to the **Live** label and verify the expected behavior. Configure or verify the entry point mapping in each tenant before using that number. [Release setup](docs/setup.md#release-new-or-changed-flows) · [Review a GitHub deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
 
+## Retire a flow from PROD
+
+When a flow name is removed from the Git catalog, open the **Check the flow JSON** run summary on the PR. It lists the flow under **Flow retirements** with the notice `Retirement requested`. The notice records the requested retirement. The pipeline leaves the flow in Webex CC, and a PR that only removes flows has no tenant deployment. Moving a file while keeping the same flow name does not request retirement.
+
+1. **Move traffic off the old flow.** Deploy the replacement if one is needed. In PROD Control Hub, review channel and entry point routing, including scheduled strategies, and any references from other flows. Update those references, then make test calls through the affected entry points and confirm the old flow is no longer receiving traffic. [Cisco routing and flow chaining guide](https://help.webex.com/en-us/article/nhovcy4)
+2. **Keep the old flow for rollback.** Record the original routing and version labels, export a copy of the flow to approved storage, and keep the flow in PROD for the agreed rollback window. A JSON export does not restore routing assignments or the flow's version history.
+3. **Delete the flow after sign-off.** In the **PROD** organization, go to **Contact Center → Customer Experience → Flows**, find the exact flow, select **⋯ → Delete**, then confirm. If Webex blocks deletion because another flow still references it, resolve the reference first. The documented Flow Orchestration API has no flow delete operation. [Cisco deletion steps](https://help.webex.com/en-us/article/nhovcy4) · [Flow Orchestration API guide](https://developer.webex.com/webex-contact-center/docs/api/guides/flow-orchestration)
+4. **Verify and record the result.** Confirm the flow is gone from the PROD Flows list, make a final test call on the replacement path if one exists, and record the result in the PR or change ticket.
+
 ## Use a Webex OAuth 2.0 Integration with GitHub Actions
 
 The sample workflow accepts a Webex access token in `WXCC_ACCESS_TOKEN`. Use the steps below in **your own repository** to have each deployment job obtain that token automatically. A Webex CC admin authorizes the integration in a browser during setup. GitHub Actions then uses the refresh token on subsequent runs.

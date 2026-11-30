@@ -78,7 +78,7 @@ export function createPlan(head, base, manualName) {
   if (manualName !== undefined) {
     const selected = current.get(manualName.toLowerCase());
     requireValue(selected?.name === manualName, 'Select the exact name of one flow in the release directory.');
-    return { commit: head, flows: [describe(selected, 'manual', head)] };
+    return { commit: head, flows: [describe(selected, 'manual', head)], retirements: [] };
   }
 
   requireValue(commitId.test(base ?? ''), 'No previous commit is available for this event. Select one flow in a manual run.');
@@ -91,7 +91,10 @@ export function createPlan(head, base, manualName) {
       JSON.stringify(canonicalize(original.flow)) === JSON.stringify(canonicalize(item.flow)))) continue;
     flows.push(describe(item, original ? 'changed' : 'new', head, base));
   }
-  return { commit: head, flows };
+  const retirements = Array.from(previous)
+    .filter(([key]) => !current.has(key))
+    .map(([, { name, file }]) => ({ name, file }));
+  return { commit: head, flows, retirements };
 }
 
 export function selectedFlows(serializedPlan) {
@@ -128,11 +131,17 @@ export function recordPlan(plan) {
   const lines = plan.flows.map(({ name, file, change, publishNote }) =>
     `${change}: ${name} (${JSON.stringify(file)})\n  Publish note: ${JSON.stringify(publishNote)}`);
   const result = lines.length ? lines.join('\n') : 'No new or changed flow definitions.';
+  const retirements = plan.retirements.map(({ name, file }) =>
+    `Retirement requested: ${name} (${JSON.stringify(file)})`).join('\n');
   console.log(result);
+  if (retirements) console.log(retirements);
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `flow_plan=${JSON.stringify(plan)}\nhas_flows=${plan.flows.length > 0}\n`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Flow release plan\n\n\`\`\`text\n${result}\n\`\`\`\n`);
+    const retirementSummary = retirements
+      ? `\n### Flow retirements\n\nThese flows were removed from Git. Tenant deletion requires a separate action in Webex Control Hub.\n\n\`\`\`text\n${retirements}\n\`\`\`\n`
+      : '';
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Flow release plan\n\n\`\`\`text\n${result}\n\`\`\`\n${retirementSummary}`);
   }
 }
