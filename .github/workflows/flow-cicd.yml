@@ -23,7 +23,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: demos/flow-cicd
+    working-directory: demos/wxcc-flows-ci-cd
 
 concurrency:
   group: wxcc-flow-catalog-${{ github.event_name == 'pull_request' && github.ref || 'release' }}

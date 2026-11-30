@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const directory = 'demos/flow-cicd/flows/';
+const directory = 'demos/wxcc-flows-ci-cd/flows/';
+const previousDirectory = 'demos/flow-cicd/flows/';
 const commitId = /^(?!0{40}$)[0-9a-f]{40}$/;
 
 export function requireValue(condition, message) {
@@ -41,9 +42,9 @@ function addEntry(entries, item) {
   entries.set(key, item);
 }
 
-function listFlows(commit) {
+function listFlows(commit, directories = [directory]) {
   const entries = new Map();
-  for (const entry of git('ls-tree', '-rz', '--full-tree', commit, '--', directory).split('\0')) {
+  for (const entry of git('ls-tree', '-rz', '--full-tree', commit, '--', ...directories).split('\0')) {
     if (!entry) continue;
     const tab = entry.indexOf('\t');
     const file = entry.slice(tab + 1);
@@ -81,7 +82,8 @@ export function createPlan(head, base, manualName) {
   }
 
   requireValue(commitId.test(base ?? ''), 'No previous commit is available for this event. Select one flow in a manual run.');
-  const previous = listFlows(base);
+  // Compare older base commits at their original path so the rename deploys nothing.
+  const previous = listFlows(base, [directory, previousDirectory]);
   const flows = [];
   for (const [key, item] of current) {
     const original = previous.get(key);
