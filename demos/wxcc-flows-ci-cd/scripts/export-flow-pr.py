@@ -14,6 +14,8 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid4
 
+from flow_pr_diagrams import graph_diff
+
 
 DEMO = Path('demos/wxcc-flows-ci-cd')
 CATALOG = DEMO / 'flows'
@@ -198,6 +200,7 @@ def repository_path(worktree, name, slug):
 
 def create_pr(root, repo, name, slug, content, message, fields):
     """Check and commit the flow in a temporary worktree, then push and open a draft PR."""
+    flow = json.loads(content)
     branch = f'flow/{slug}-{uuid4().hex[:8]}'
     command('git', 'fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', cwd=root)
     description = f'Exported FlowV2 definition for `{name}`.\n\nAdd the tested Webex version and call results before merging.'
@@ -209,11 +212,12 @@ def create_pr(root, repo, name, slug, content, message, fields):
         try:
             file = repository_path(worktree, name, slug)
             existing = json.loads(file.read_text(encoding='utf-8')) if file.exists() else None
-            if json.dumps(existing, sort_keys=True) == json.dumps(json.loads(content), sort_keys=True):
+            if json.dumps(existing, sort_keys=True) == json.dumps(flow, sort_keys=True):
                 print(f'{name} already matches main. No PR to create.')
                 return
             file.write_text(content, encoding='utf-8')
             print(command('node', str(DEMO / 'scripts/flow.mjs'), 'check', cwd=worktree))
+            description += f'\n\n{graph_diff(existing, flow)}'
             command('git', 'switch', '-c', branch, cwd=worktree)
             command('git', 'add', '--', str(file.relative_to(worktree)), cwd=worktree)
             command('git', 'commit', '-m', message, cwd=worktree)
