@@ -26,7 +26,20 @@
         "activityName": "play-message",
         "prompt": {
           "promptType": "text",
-          "text": "Hello. TEST!!!! This is the updated greeting for the second DEV test flow.",
+          "text": "Welcome to the Cisco Live Webex Contact Center demo.",
+          "textType": "text"
+        }
+      }
+    },
+    {
+      "id": "node-demo-closing",
+      "name": "DemoClosingMessage",
+      "activityType": "action",
+      "properties": {
+        "activityName": "play-message",
+        "prompt": {
+          "promptType": "text",
+          "text": "Thanks for trying the Webex Contact Center demo. Goodbye.",
           "textType": "text"
         }
       }
@@ -49,8 +62,15 @@
       "properties": {}
     },
     {
-      "id": "edge-welcome-end",
+      "id": "edge-welcome-demo-closing",
       "from": "WelcomeMessage",
+      "to": "DemoClosingMessage",
+      "condition": "default",
+      "properties": {}
+    },
+    {
+      "id": "edge-demo-closing-end",
+      "from": "DemoClosingMessage",
       "to": "DisconnectContact",
       "condition": "default",
       "properties": {}
