@@ -116,7 +116,7 @@ def graph_diff(before, after):
             continue
         sections.extend([
             f'### {title}',
-            '**Before (main at export)**',
+            '**Before (main)**',
             old_picture,
             '**After (this PR)**',
             new_picture,
