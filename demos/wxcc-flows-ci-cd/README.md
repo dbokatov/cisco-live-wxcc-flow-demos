@@ -182,6 +182,8 @@ python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc \
 
 The second command uses the reviewed file and requires no Webex token. It keeps the existing Git path if the flow name already exists, then checks the JSON, pushes a new branch, and opens a draft PR against `main`. Add your test evidence before marking it ready for review. In a public repository, the branch and draft PR are visible as soon as they are pushed.
 
+Open **Flow visual diff** in the PR description to see the before-and-after Mermaid diagrams. The exporter uses the version on `main` when you run the command as the baseline. Unchanged activities and paths provide context. Green marks additions, red marks removals, and amber marks modified activities. Canvas positions and generated IDs are ignored in the preview. For a new flow, only the proposed graph is available. Use **Files changed** to review actual settings and flow-level changes such as variables.
+
 You can also run the export and PR creation together by adding `--create-pr` to the export command in step 2. The script pauses for you to review the preview and confirm the push. Use the two-command method above if you need to edit the export before submitting it.
 
 | If you see… | What to do |
