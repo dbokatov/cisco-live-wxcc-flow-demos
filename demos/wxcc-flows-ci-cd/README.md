@@ -142,7 +142,19 @@ VS Code is optional. You can create the topic branch on GitHub, use **Add file â
 
 The [`export-flow-pr.py`](scripts/export-flow-pr.py) script exports a published Webex flow to a local preview and can open a draft PR for the reviewed JSON. Python 3 and its standard library are enough to export. For PR creation, install Git, a current Node.js LTS release, and [GitHub CLI](https://cli.github.com/manual/gh_auth_login). Sign in with `gh auth login`, configure your Git identity, and point `origin` to the GitHub repository where you want the PR. Use `gh auth setup-git` if Git needs HTTPS credentials.
 
-#### 1. Open the repository and set the tenant values
+#### Export interactively
+
+Run this from the repository root in a terminal.
+
+```bash
+python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py
+```
+
+Enter the HTTPS API root, organization UUID, Webex access token with `cjp:config_read`, and exact flow name when prompted. The terminal hides the token as you enter it. The script exports the latest published version and prints the local JSON path after `FlowV2 preview:`. Add `--label Dev` or `--label Test` to select a different label.
+
+Add `--create-pr` to open a draft PR in the same run. Review the preview, enter a commit message or press Enter to use `Export Webex flow <name>`, then type `push` when prompted. The message becomes the commit message and draft PR title, and the release workflow uses the flow commit message as the Webex publish note. To edit the preview before submitting it, use the reviewed-file command in step 3.
+
+#### 1. Set tenant values for a command-line export
 
 From the folder that contains your clone, run `cd cisco-live-wxcc-flow-demos`. If you chose another clone directory, use its name instead. Run `git rev-parse --show-toplevel` to confirm the path. The commands below use the repository root as the working directory.
 
@@ -159,7 +171,7 @@ export WXCC_AUTHOR_ACCESS_TOKEN
 
 #### 2. Export the published version you tested
 
-Use the exact Webex flow name and the label shown in **Version history**. The authoring walkthrough uses **Test**, which is also the script's default. The demo flow `dbokatov_cidc` was published in DEV with **Dev**. For that flow, use the DEV tenant settings above and run:
+Use the exact Webex flow name and the label shown in **Version history**. The authoring walkthrough uses **Test**, which is the default when you pass the flow name on the command line. To export the version of `dbokatov_cidc` labeled **Dev**, use the DEV tenant settings above and run:
 
 ```bash
 python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc --label Dev
@@ -181,6 +193,8 @@ python3 demos/wxcc-flows-ci-cd/scripts/export-flow-pr.py dbokatov_cidc \
 ```
 
 The second command uses the reviewed file and requires no Webex token. It keeps the existing Git path if the flow name already exists, then checks the JSON, pushes a new branch, and opens a draft PR against `main`. Add your test evidence before marking it ready for review. In a public repository, the branch and draft PR are visible as soon as they are pushed.
+
+The `--message` option supplies the commit message up front. Omit it to enter the message during an interactive run.
 
 Open **Flow visual diff** in the PR description to see the before-and-after Mermaid diagrams. The exporter uses the version on `main` when you run the command as the baseline. Unchanged activities and paths provide context. Green marks additions, red marks removals, and amber marks modified activities. Canvas positions and generated IDs are ignored in the preview. For a new flow, only the proposed graph is available. Use **Files changed** to review actual settings and flow-level changes such as variables.
 
