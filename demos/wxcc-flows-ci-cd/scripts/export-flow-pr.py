@@ -2,12 +2,14 @@
 """Export a published FlowV2 definition and optionally open a draft PR."""
 
 import argparse
+import getpass
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
@@ -38,19 +40,19 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def webex_config():
-    """Read the authoring tenant settings and return its project URL and token."""
-    token = os.environ.get('WXCC_AUTHOR_ACCESS_TOKEN', '').strip()
+def webex_config(settings):
+    """Validate the authoring tenant settings and return its project URL and token."""
+    token = settings.get('WXCC_AUTHOR_ACCESS_TOKEN', '').strip()
     if not token or any(char in token for char in '\r\n'):
         raise ValueError('Set WXCC_AUTHOR_ACCESS_TOKEN to an authoring tenant token with cjp:config_read.')
     try:
-        org = str(UUID(os.environ.get('WXCC_AUTHOR_ORG_ID', '')))
+        org = str(UUID(settings.get('WXCC_AUTHOR_ORG_ID', '')))
     except ValueError:
         raise ValueError('Set WXCC_AUTHOR_ORG_ID to the Webex organization UUID.') from None
 
-    root = os.environ.get('WXCC_AUTHOR_API_ROOT', '').strip().rstrip('/')
+    root = settings.get('WXCC_AUTHOR_API_ROOT', '').strip().rstrip('/')
     if not root:
-        dc = os.environ.get('WXCC_AUTHOR_DC', '').strip().lower()
+        dc = settings.get('WXCC_AUTHOR_DC', '').strip().lower()
         if dc not in REGIONS:
             raise ValueError('Set WXCC_AUTHOR_DC to a supported region such as us1 or eu2, or set WXCC_AUTHOR_API_ROOT.')
         root = f'https://api.wxcc-{dc}.cisco.com'
@@ -58,6 +60,23 @@ def webex_config():
     if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError('Use an HTTPS API root without credentials, query parameters, or a fragment.')
     return f'{root}/{org}/project/{PROJECT_ID}', token
+
+
+def prompt_webex_settings():
+    """Collect tenant settings for this run and require hidden input for the token."""
+    api_root = input('Webex CC API root: ').strip()
+    org_id = input('Webex CC organization ID: ').strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', getpass.GetPassWarning)
+        try:
+            token = getpass.getpass('Webex CC access token: ')
+        except getpass.GetPassWarning:
+            raise ValueError('Use an interactive terminal that can hide the access token.') from None
+    return {
+        'WXCC_AUTHOR_API_ROOT': api_root,
+        'WXCC_AUTHOR_ORG_ID': org_id,
+        'WXCC_AUTHOR_ACCESS_TOKEN': token,
+    }
 
 
 def webex_get(project, token, path, operation):
@@ -95,9 +114,9 @@ def find_flow(project, token, name):
     raise ValueError(f'No exact flow named {name!r} found. Check the name and authoring tenant.')
 
 
-def export_flow(name, label, version_id):
+def export_flow(name, label, version_id, settings):
     """Resolve the requested label or version ID and download that published flow."""
-    project, token = webex_config()
+    project, token = webex_config(settings)
     metadata = find_flow(project, token, name)
     flow_id = metadata.get('id')
     if not isinstance(flow_id, str) or not OBJECT_ID.fullmatch(flow_id):
@@ -232,21 +251,32 @@ def create_pr(root, repo, name, slug, content, message, fields):
 def main():
     """Save a local preview and open a draft PR when requested."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('flow_name', help='exact name of the flow in Webex CC')
+    parser.add_argument('flow_name', nargs='?', help='exact Webex CC flow name (omit for interactive prompts)')
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--label', choices=['Test', 'Dev', 'Live', 'Latest'], help='published label to export (default: Test)')
+    source.add_argument('--label', choices=['Test', 'Dev', 'Live', 'Latest'],
+                        help='published label to export (default: Latest interactively, otherwise Test)')
     source.add_argument('--version-id', help='export a specific published version ID')
     source.add_argument('--from-file', type=Path, help='use a reviewed local FlowV2 file')
     parser.add_argument('--create-pr', action='store_true', help='push the flow on a branch and open a draft PR')
-    parser.add_argument('--message', help='commit and PR title, also used as the Webex publish note')
+    parser.add_argument('--message', help='commit message, PR title, and Webex publish note (prompts during interactive PR creation if omitted)')
     args = parser.parse_args()
 
+    if args.version_id is not None and not OBJECT_ID.fullmatch(args.version_id):
+        raise ValueError('--version-id must be the 24-character Webex version object ID.')
+
+    interactive = args.flow_name is None
+    settings = os.environ
     name = args.flow_name
+    if interactive:
+        if not sys.stdin.isatty():
+            parser.error('pass the flow name when running without an interactive terminal')
+        if not args.from_file:
+            settings = prompt_webex_settings()
+        name = input('Webex CC flow name: ').strip()
+
     slug = re.sub(r'[^A-Za-z0-9_-]+', '-', name).lower().strip('-_')[:80]
     if not slug or name != name.strip() or any(ord(char) < 32 or ord(char) == 127 for char in name):
         raise ValueError('Use a valid Webex flow name that can be represented as a filename.')
-    if args.version_id is not None and not OBJECT_ID.fullmatch(args.version_id):
-        raise ValueError('--version-id must be the 24-character Webex version object ID.')
     message = args.message or f'Export Webex flow {name}'
     if not message.strip() or any(char in message for char in '\r\n'):
         raise ValueError('Use a nonempty single line for --message.')
@@ -254,7 +284,8 @@ def main():
     if args.from_file:
         flow = json.loads(args.from_file.read_text(encoding='utf-8'))
     else:
-        flow, version = export_flow(name, args.label or 'Test', args.version_id)
+        label = args.label or ('Latest' if interactive else 'Test')
+        flow, version = export_flow(name, label, args.version_id, settings)
         print(f'Exported {name} from Webex version {version}.')
     flow = normalize(flow, name)
     content = json.dumps(flow, indent=2, ensure_ascii=False) + '\n'
@@ -268,17 +299,23 @@ def main():
         root = Path(command('git', 'rev-parse', '--show-toplevel'))
         repo = origin_repo(root)
         print(f'Draft PR target: {repo}, base branch main.')
+        in_terminal = sys.stdin.isatty()
         if not args.from_file:
             print('Review the preview before pushing it. A draft PR in a public repo is visible.')
-            if not sys.stdin.isatty() or input('Type push to continue: ').strip() != 'push':
-                print('Preview saved. To submit it later, use --from-file with --create-pr.')
-                return
+        if args.message is None and in_terminal:
+            message = input(f'Commit message (Webex publish note) [{message}]: ').strip() or message
+        if not args.from_file and (not in_terminal or input('Type push to continue: ').strip() != 'push'):
+            print('Preview saved. To submit it later, use --from-file with --create-pr.')
+            return
         create_pr(root, repo, name, slug, content, message, fields)
 
 
 if __name__ == '__main__':
     try:
         main()
+    except (EOFError, KeyboardInterrupt):
+        print('\nExport cancelled.', file=sys.stderr)
+        sys.exit(1)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f'Export stopped: {error}', file=sys.stderr)
         sys.exit(1)
