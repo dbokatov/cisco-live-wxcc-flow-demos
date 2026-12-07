@@ -1,0 +1,767 @@
+{
+  "schemaVersion": "2.0",
+  "flowType": "FLOW",
+  "name": "dbokatov_Flow1",
+  "description": "To learn how to configure, see supporting documentation here - https://help.webex.com/en-us/article/n5595zd/Webex-Contact-Center-Setup-and-Administration-Guide#Cisco_Generic_Topic.dita_e338e055-64b0-4973-bd52-8a5581dcb0ee",
+  "variables": [
+    {
+      "name": "PIQ",
+      "description": "",
+      "type": "INTEGER",
+      "value": "0",
+      "isCAD": false,
+      "desktopLabel": "",
+      "isAgentEditable": false,
+      "source": "",
+      "isReportable": false,
+      "overwrite": false,
+      "isSecure": false,
+      "id": "",
+      "isExternalized": false,
+      "resourceType": ""
+    },
+    {
+      "name": "LoopCount",
+      "description": "",
+      "type": "INTEGER",
+      "value": "0",
+      "isCAD": true,
+      "desktopLabel": "CounterLoop",
+      "isAgentEditable": false,
+      "source": "",
+      "isReportable": false,
+      "overwrite": false,
+      "isSecure": false,
+      "id": "",
+      "isExternalized": false,
+      "resourceType": ""
+    },
+    {
+      "name": "Global_FeedbackSurveyOptIn",
+      "description": "System-defined variable that indicates if the caller opts in to complete a feedback survey",
+      "type": "STRING",
+      "value": "uninitialized",
+      "isCAD": true,
+      "desktopLabel": "Post Call Survey Opt-in",
+      "isAgentEditable": true,
+      "source": "GLOBAL",
+      "isReportable": true,
+      "overwrite": false,
+      "isSecure": false,
+      "id": "f90b704f-c71f-461c-a17a-8947b8144d24",
+      "isExternalized": false,
+      "resourceType": ""
+    }
+  ],
+  "nodes": [
+    {
+      "name": "PlayMusic_a83",
+      "activityType": "action",
+      "properties": {
+        "duration": null,
+        "activityVersionNumber": 41,
+        "_renderRequestTimestamp": 1796203810558,
+        "prompt": "defaultmusic_on_hold.wav",
+        "activityType": "core",
+        "prompt_type": null,
+        "promptDynamic": null,
+        "prompt_name": "defaultmusic_on_hold.wav",
+        "audioRadioGroup": "staticAudio",
+        "flowDecryptAccess": true,
+        "name": "PlayMusic_a83",
+        "prompt:type": null,
+        "activityName": "play-music",
+        "prompt:name": "defaultmusic_on_hold.wav",
+        "skip": 0,
+        "activityId": "5faa2ad13505f538acc86afc"
+      }
+    },
+    {
+      "name": "PlayMessage_Welcome",
+      "activityType": "action",
+      "properties": {
+        "connector_name": "Cisco Cloud Text-to-Speech",
+        "name": "PlayMessage_Welcome",
+        "connector:type": "Cisco Cloud Text-to-Speech",
+        "activityVersionNumber": 44,
+        "description": "TEST!",
+        "connector_type": "Cisco Cloud Text-to-Speech",
+        "activityType": "core",
+        "promptsTts": [
+          {
+            "type": "tts",
+            "value": "Thank you for calling to us, we are happy to have you here",
+            "name": "Thank you for calling to us, we are happy to have you here"
+          }
+        ],
+        "connector": "Cisco Cloud Text-to-Speech",
+        "voiceLanguage": null,
+        "flowDecryptAccess": true,
+        "voiceLanguage:name": null,
+        "toggle": true,
+        "activityName": "play-message",
+        "prompts": null,
+        "_renderRequestTimestamp": 1796203810559,
+        "connector:name": "Cisco Cloud Text-to-Speech",
+        "activityId": "5f114466ef5cfc454fbbf131",
+        "volumeGainDb": 0,
+        "voiceLanguage_name": null,
+        "speakingRate": 1,
+        "toggleLanguage": null
+      }
+    },
+    {
+      "name": "QueueContact_vqq",
+      "activityType": "action",
+      "properties": {
+        "destination_name": "dbokatov_Q_AB",
+        "priority_name": null,
+        "priorityRadioGroup": null,
+        "fallbackQueue:name": null,
+        "fallbackQueue_name": null,
+        "activityType": "core",
+        "channelType:name": "Voice",
+        "skills": null,
+        "destination:name": "dbokatov_Q_AB",
+        "agentAvailabilityRadioGroup": null,
+        "name": "QueueContact_vqq",
+        "priority": null,
+        "fallbackQueue": null,
+        "activityVersionNumber": 333,
+        "toggle": false,
+        "channelType": "TELEPHONY",
+        "activityName": "queue-contact",
+        "priority:name": null,
+        "toggleAgentAvailability": null,
+        "_renderRequestTimestamp": 1796203810558,
+        "agentAvailabilityVariable": null,
+        "queueRadioGroup": "staticQueue",
+        "priorityVariable": null,
+        "destination_type": "LONGEST_AVAILABLE_AGENT",
+        "destinationVariable": null,
+        "activityId": "5f114550ef5cfc454fbbf133",
+        "destination:type": "LONGEST_AVAILABLE_AGENT",
+        "channelType_name": "Voice",
+        "flowDecryptAccess": true,
+        "destination": "ce404ed4-047f-4c70-8449-6ffc1e546a82"
+      }
+    },
+    {
+      "name": "SetVariable_01s",
+      "activityType": "action",
+      "properties": {
+        "setTo": "set-to-literal",
+        "name": "SetVariable_01s",
+        "_renderRequestTimestamp": 1796203810559,
+        "activityType": "logic",
+        "setVariablesArray": [
+          {
+            "setTo": "set-to-literal",
+            "srcVariableType": "STRING",
+            "literal_invalid_error": false,
+            "expr": "true",
+            "id": "b91aa168-8f71-42e6-8094-715d5eddcdf7",
+            "literal": "true",
+            "srcVariable": "Global_FeedbackSurveyOptIn"
+          }
+        ],
+        "activityVersionNumber": null,
+        "srcVariableType": "STRING",
+        "literal_invalid_error": false,
+        "activityName": "set-variable",
+        "expr": "true",
+        "activityId": "set-variable",
+        "flowDecryptAccess": false,
+        "srcVariable": "Global_FeedbackSurveyOptIn"
+      }
+    },
+    {
+      "name": "NewPhoneContact",
+      "activityType": "start",
+      "properties": {
+        "name": "NewPhoneContact",
+        "_renderRequestTimestamp": 1796203810558,
+        "activityId": "start",
+        "activityType": "logic",
+        "event": "NewPhoneContact",
+        "flowType": {
+          "eventSourceName": "WebexContactCenter",
+          "eventSpecificationName": "ContactStartWorkflow",
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "eventSpecificationId": "5f2d02144332507e39cc8a7f",
+          "eventSourceId": "5eff0e2eb10162499bc9f932"
+        },
+        "activityVersionNumber": null,
+        "channelType": "telephony",
+        "activityName": "NewContact"
+      }
+    },
+    {
+      "name": "VirtualAgentV2_8jo",
+      "activityType": "action",
+      "properties": {
+        "connector_name": "Webex AI Agent (Autonomous)",
+        "eventName": "",
+        "name": "VirtualAgentV2_8jo",
+        "connector:type": null,
+        "activityVersionNumber": 44,
+        "_renderRequestTimestamp": 1796203810559,
+        "virtualAgentId_name": "dbokatov_Doctor's appointment(dbokatov_Doctor's_appointment-X6jSEZ1R)",
+        "pitch": "0.0",
+        "connector": "NATIVE_ADVANCED_VIRTUAL_AGENT",
+        "speakingRate": "1.0",
+        "variableSelection": null,
+        "flowDecryptAccess": false,
+        "eventData": "",
+        "virtualAgentId:type": null,
+        "configIdRadioGroup": "staticConfigId",
+        "virtualAgentId": "6a1ef5d43caaf24571733feb",
+        "activityName": "ivr-virtualassistantvoice",
+        "virtualAgentId_type": null,
+        "connector_type": null,
+        "recordAutonomous": false,
+        "connector:name": "Webex AI Agent (Autonomous)",
+        "activityId": "62da6fe3a350ce0ccab93a04",
+        "virtualAgentId:name": "dbokatov_Doctor's appointment(dbokatov_Doctor's_appointment-X6jSEZ1R)",
+        "transcript": true,
+        "activityType": "core",
+        "terminationDelay": 30,
+        "volumeGain": "0.0",
+        "recordScripted": null
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "QueueContact_vqq",
+      "to": "PlayMusic_a83",
+      "condition": "default",
+      "properties": {
+        "value": "default"
+      }
+    },
+    {
+      "from": "NewPhoneContact",
+      "to": "SetVariable_01s",
+      "condition": "out",
+      "properties": {
+        "value": "out"
+      }
+    },
+    {
+      "from": "SetVariable_01s",
+      "to": "PlayMessage_Welcome",
+      "condition": "out",
+      "properties": {
+        "value": "out"
+      }
+    },
+    {
+      "from": "PlayMusic_a83",
+      "to": "QueueContact_vqq",
+      "condition": "default",
+      "properties": {
+        "value": "default"
+      }
+    },
+    {
+      "from": "PlayMessage_Welcome",
+      "to": "VirtualAgentV2_8jo",
+      "condition": "default",
+      "properties": {
+        "value": "default"
+      }
+    },
+    {
+      "from": "VirtualAgentV2_8jo",
+      "to": "QueueContact_vqq",
+      "condition": "ENDED",
+      "properties": {
+        "value": "ENDED"
+      }
+    },
+    {
+      "from": "VirtualAgentV2_8jo",
+      "to": "QueueContact_vqq",
+      "condition": "ESCALATE",
+      "properties": {
+        "value": "ESCALATE"
+      }
+    }
+  ],
+  "eventFlows": {
+    "nodes": [
+      {
+        "name": "GlobalErrorHandling",
+        "activityType": "event",
+        "properties": {
+          "displayName": "OnGlobalError",
+          "name": "GlobalErrorHandling",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "627c0663e98eca854178bba6",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-warning-bold_20",
+          "event": "OnGlobalError",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "GlobalErrorHandling",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "AgentContactAssigned",
+        "activityType": "event",
+        "properties": {
+          "displayName": "AgentAnswered",
+          "name": "AgentContactAssigned",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "5f354a0c6fb8c44e97ccb30d",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-assign-host-bold_20",
+          "event": "AgentAnswered",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "AgentContactAssigned",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "EndFlow_mlo",
+        "activityType": "action",
+        "properties": {
+          "name": "EndFlow_mlo",
+          "activityVersionNumber": null,
+          "activityName": "end",
+          "_renderRequestTimestamp": 1796203810559,
+          "activityId": "end",
+          "activityType": "logic"
+        }
+      },
+      {
+        "name": "HTTPRequest_ogo",
+        "activityType": "action",
+        "properties": {
+          "httpRequestUrl": "https://hooks.us.webexconnect.io/events/LRV9V7XLNV",
+          "name": "HTTPRequest_ogo",
+          "httpContentType_type": null,
+          "activityVersionNumber": null,
+          "activityType": "logic",
+          "httpRequestBodyFormData": null,
+          "httpContentType:name": "Application/JSON",
+          "authenticated": false,
+          "retryAttempts": 1,
+          "httpContentType:type": null,
+          "flowDecryptAccess": true,
+          "httpRequestHeaders": {},
+          "connectorId:name": null,
+          "httpRequestMethod:name": "POST",
+          "httpRequestBodyGQL": null,
+          "httpContentType:name:name": "None",
+          "httpRequestPath": null,
+          "activityName": "http-request-v2",
+          "connectorId": null,
+          "httpRequestMethod_type": null,
+          "httpRequestMethod_name": "POST",
+          "_renderRequestTimestamp": 1796203810559,
+          "httpQueryParameters": {},
+          "activityId": "http-request-v2",
+          "httpRequestMethod": "POST",
+          "connectorId_name": null,
+          "httpContentType_name": "Application/JSON",
+          "httpResponseTimeout": 2000,
+          "httpRequestMethod:type": null,
+          "httpContentType": "Application/JSON",
+          "httpContentType_name:name": "None",
+          "httpRequestBody": "{\n\"DN\":\"{{PreDial.dialNumber}}\",\n\"agentName\":\"{{AgentAnswered.AgentName}}\",\n\"taskId\":\"{{NewPhoneContact.InteractionId}}\"\n}",
+          "httpRequestBodyFiles": null
+        }
+      },
+      {
+        "name": "FCAsk(ContactLastAgentRemoved)",
+        "activityType": "event",
+        "properties": {
+          "displayName": "AgentDisconnected",
+          "name": "FCAsk(ContactLastAgentRemoved)",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "5ffeafa86a7eff72a481c4b5",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-headset-muted-bold_20",
+          "event": "AgentDisconnected",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "FCAsk(ContactLastAgentRemoved)",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "ContactOutboundCampaignResult",
+        "activityType": "event",
+        "properties": {
+          "displayName": "OutboundCampaignCallResult",
+          "name": "ContactOutboundCampaignResult",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "64b7b425b244045d52e05fe4",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-outgoing-call-legacy-bold_20",
+          "event": "OutboundCampaignCallResult",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactOutboundCampaignResult",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "PostCallSummary_toJDS_V2_ffj",
+        "activityType": "action",
+        "properties": {
+          "name": "PostCallSummary_toJDS_V2_ffj",
+          "activityVersionNumber": null,
+          "activityName": "subflow-handoff",
+          "_renderRequestTimestamp": 1796203810559,
+          "subflowVersion": {
+            "subflowId": "6ac4a6df898abce778046a48",
+            "subflowTagId": "Latest",
+            "subflowVersionId": "6ac4c89c79b443250d357548"
+          },
+          "activityType": "subflow",
+          "subflowName": "PostCallSummary_toJDS_V3",
+          "flowDecryptAccess": false,
+          "subflowId": "6ac4a6df898abce778046a48",
+          "automaticUpdates": true,
+          "subflowInputVariables": [
+            {
+              "src": "NewPhoneContact.ANI",
+              "target": "phoneNum",
+              "type": "STRING"
+            },
+            {
+              "src": "NewPhoneContact.InteractionId",
+              "target": "taskId",
+              "type": "STRING"
+            },
+            {
+              "src": "PhoneContactEnded.AgentID",
+              "target": "agentId",
+              "type": "STRING"
+            },
+            {
+              "src": "NewPhoneContact.OrgId",
+              "target": "orgID",
+              "type": "STRING"
+            }
+          ],
+          "activityId": "subflow-handoff"
+        }
+      },
+      {
+        "name": "AgentOfferContact",
+        "activityType": "event",
+        "properties": {
+          "displayName": "AgentOffered",
+          "name": "AgentOfferContact",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "637da544c02b556cf406d192",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-assign-privilege-bold_20",
+          "event": "AgentOffered",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "AgentOfferContact",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "SetCallerID_vow",
+        "activityType": "end",
+        "properties": {
+          "name": "SetCallerID_vow",
+          "activityName": "SetCallerID",
+          "_renderRequestTimestamp": 1796203810559,
+          "callerId_radioName": "staticCallerId",
+          "activityId": "640ae8c41a51567ec6a87000",
+          "callerId:radioName": "staticCallerId",
+          "activityType": "core",
+          "callerId_name": "+16063852909",
+          "callerId:name": "+16063852909",
+          "activityVersionNumber": 141,
+          "flowDecryptAccess": true,
+          "callerId": "+16063852909"
+        }
+      },
+      {
+        "name": "ContactPredial",
+        "activityType": "event",
+        "properties": {
+          "displayName": "PreDial",
+          "name": "ContactPredial",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "63c914bebfee4622076922b1",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-speed-dial-bold_20",
+          "event": "PreDial",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactPredial",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "EndFlow_iwg",
+        "activityType": "action",
+        "properties": {
+          "name": "EndFlow_iwg",
+          "activityVersionNumber": null,
+          "activityName": "end",
+          "_renderRequestTimestamp": 1796203810559,
+          "activityId": "end",
+          "activityType": "logic"
+        }
+      },
+      {
+        "name": "ContactAniUpdated",
+        "activityType": "event",
+        "properties": {
+          "displayName": "ContactAniUpdated",
+          "name": "ContactAniUpdated",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "97b7b425a244045d52e97fe4",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-contact-card-bold_20",
+          "event": "ContactAniUpdated",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactAniUpdated",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "StartMediaStream_dtn",
+        "activityType": "action",
+        "properties": {
+          "mediaDestinationId_type": "CCAI_CONFIG",
+          "name": "StartMediaStream_dtn",
+          "activityName": "start-media-stream",
+          "_renderRequestTimestamp": 1796203810559,
+          "activityId": "6698cc9ec61ded2fa580fba1",
+          "activityType": "core",
+          "mediaDestinationId_name": "Cisco AI Assistant",
+          "mediaDestinationId": "Cisco AI Assistant",
+          "flowDecryptAccess": true,
+          "mediaDestinationId:name": "Cisco AI Assistant",
+          "mediaDestinationId:type": "CCAI_CONFIG",
+          "activityVersionNumber": 31
+        }
+      },
+      {
+        "name": "ContactCallbackFailed",
+        "activityType": "event",
+        "properties": {
+          "displayName": "CallbackFailed",
+          "name": "ContactCallbackFailed",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "64461525b1a88734caf6c25b",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-handset-alert-bold_20",
+          "event": "CallbackFailed",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactCallbackFailed",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "ContactReservationStarted",
+        "activityType": "event",
+        "properties": {
+          "displayName": "ContactReservationStarted",
+          "name": "ContactReservationStarted",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "662bea23e3d8e82738b2432d",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-outgoing-call-legacy_16",
+          "event": "ContactReservationStarted",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactReservationStarted",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      },
+      {
+        "name": "Condition_tk1",
+        "activityType": "action",
+        "properties": {
+          "name": "Condition_tk1",
+          "activityVersionNumber": null,
+          "activityName": "condition-activity",
+          "_renderRequestTimestamp": 1796203810559,
+          "activityId": "condition-activity",
+          "activityType": "logic",
+          "expression": "{{PreDial.operationType == \"CONSULT_TO_DN\" or PreDial.operationType == \"TRANSFER_TO_DN\"}}",
+          "flowDecryptAccess": true
+        }
+      },
+      {
+        "name": "ContactEnded",
+        "activityType": "event",
+        "properties": {
+          "displayName": "PhoneContactEnded",
+          "name": "ContactEnded",
+          "eventSourceName": "WebexContactCenter",
+          "activityType": "logic",
+          "eventSpecificationId": "5f354a336fb8c44e97ccb30e",
+          "eventSourceId": "5eff0e2eb10162499bc9f932",
+          "iconDiagram": "icon-cancel-bold_20",
+          "event": "PhoneContactEnded",
+          "activityVersionNumber": null,
+          "eventSpecificationName": "ContactEnded",
+          "activityName": "Event",
+          "_renderRequestTimestamp": 1796203810559,
+          "eventClassificationId": "5f10475cf021306e89e1692c",
+          "eventClassificationName": "VoiceInteractions",
+          "activityId": "event"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "StartMediaStream_dtn",
+        "to": "EndFlow_iwg",
+        "condition": "default",
+        "properties": {
+          "value": "default"
+        }
+      },
+      {
+        "from": "AgentContactAssigned",
+        "to": "StartMediaStream_dtn",
+        "condition": "out",
+        "properties": {
+          "value": "out"
+        }
+      },
+      {
+        "from": "ContactPredial",
+        "to": "Condition_tk1",
+        "condition": "out",
+        "properties": {
+          "value": "out"
+        }
+      },
+      {
+        "from": "Condition_tk1",
+        "to": "HTTPRequest_ogo",
+        "condition": "true",
+        "properties": {
+          "value": "true"
+        }
+      },
+      {
+        "from": "Condition_tk1",
+        "to": "SetCallerID_vow",
+        "condition": "false",
+        "properties": {
+          "value": "false"
+        }
+      },
+      {
+        "from": "HTTPRequest_ogo",
+        "to": "SetCallerID_vow",
+        "condition": "default",
+        "properties": {
+          "value": "default"
+        }
+      },
+      {
+        "from": "ContactEnded",
+        "to": "PostCallSummary_toJDS_V2_ffj",
+        "condition": "out",
+        "properties": {
+          "value": "out"
+        }
+      },
+      {
+        "from": "PostCallSummary_toJDS_V2_ffj",
+        "to": "EndFlow_mlo",
+        "condition": "default",
+        "properties": {
+          "value": "default"
+        }
+      }
+    ]
+  },
+  "preferences": [
+    {
+      "name": "autoSave",
+      "value": "true",
+      "type": "Boolean"
+    },
+    {
+      "name": "hideSecureCADWarning",
+      "value": "false",
+      "type": "Boolean"
+    },
+    {
+      "name": "viewSettings",
+      "value": "{\"compactView\":false,\"curvedLinks\":true,\"thickness\":2,\"linkColor\":\"blue\",\"linkErrorPathColor\":\"red\",\"selectionColor\":\"blue\",\"clickToConnect\":true,\"gridlines\":false}",
+      "type": "Object"
+    }
+  ],
+  "associatedChannels": [],
+  "desktopVariableViewOrder": {
+    "pop-over": [
+      {
+        "name": "ani",
+        "variableSeq": "0",
+        "desktopLabel": null
+      },
+      {
+        "name": "dn",
+        "variableSeq": "1",
+        "desktopLabel": null
+      },
+      {
+        "name": "virtualTeamName",
+        "variableSeq": "2",
+        "desktopLabel": null
+      }
+    ],
+    "interaction-panel": []
+  }
+}
